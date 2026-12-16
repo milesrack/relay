@@ -188,6 +188,16 @@ final class Panel: NSPanel {
 @main struct RelayApp: App {
   @StateObject var m = Controller.shared.model
   init() {
+    #if DEBUG
+      if Diagnostics.integration {
+        DispatchQueue.main.async { Controller.shared.crossChecks() }
+        return
+      }
+      if Diagnostics.offscreen {
+        DispatchQueue.main.async { Controller.shared.smoke() }
+        return
+      }
+    #endif
     Controller.shared.model.bind()
     Controller.shared.model.refresh()
   }

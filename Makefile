@@ -1,6 +1,6 @@
 INSTALL_DIR ?= $(HOME)/Applications
 
-.PHONY: build test run install
+.PHONY: build test run install fixture
 
 build:
 	./scripts/build.sh release
@@ -17,3 +17,6 @@ install:
 	./scripts/build.sh release
 	mkdir -p "$(INSTALL_DIR)"
 	ditto dist/Relay.app "$(INSTALL_DIR)/Relay.app"
+
+fixture:
+	./scripts/build-fixture.sh

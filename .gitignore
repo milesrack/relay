@@ -1,0 +1,22 @@
+# SwiftPM and Xcode
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.dSYM/
+
+# Packaged releases and signing credentials
+/dist/
+*.p12
+*.p8
+*.mobileprovision
+
+# Optional translation worker
+.venv/
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store

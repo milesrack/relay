@@ -79,3 +79,4 @@ precondition(restored.output(read: true, source: "de", defaults: defaults) == "e
 print("Independent per-source history round trip passed")
 
 checkRoutes()
+try await checkProcesses()

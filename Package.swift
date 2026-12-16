@@ -3,4 +3,8 @@ import PackageDescription
 
 let package = Package(
   name: "Relay", platforms: [.macOS("26.4")],
-  targets: [.target(name: "RelayCore")], swiftLanguageModes: [.v5])
+  targets: [
+    .target(name: "RelayCore"),
+    .executableTarget(name: "Checks", dependencies: ["RelayCore"], path: "Tests/Checks"),
+    .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore"]),
+  ], swiftLanguageModes: [.v5])

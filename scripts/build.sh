@@ -21,7 +21,7 @@ cp "$bin/Relay" "$app/Contents/MacOS/Relay"
 cp Resources/Info.plist "$app/Contents/"
 cp Resources/local_translate.py "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign - "$app"
+codesign --force --sign "${CODE_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 if [[ -e "$bundle" ]]; then mv "$bundle" "$stage/previous.app"; fi
 mv "$app" "$bundle"

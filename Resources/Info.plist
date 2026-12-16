@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.miles.Relay</string>
+<key>CFBundleExecutable</key><string>Relay</string>
+<key>CFBundleIconFile</key><string>Relay.icns</string>
+<key>CFBundleName</key><string>Relay</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>LSMinimumSystemVersion</key><string>26.4</string>
+<key>LSUIElement</key><true/>
+</dict></plist>

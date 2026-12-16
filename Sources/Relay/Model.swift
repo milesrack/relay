@@ -37,6 +37,7 @@ import Translation
   @Published var read = false
   @Published var input = ""
   @Published var detected = ""
+  @Published private(set) var sourceOverride: String?
   @Published var state = State()
   @Published var issue = ""
   @Published var shortcutError = ""
@@ -49,7 +50,7 @@ import Translation
   private var job: Task<Void, Never>?
   private var scan: Task<Void, Never>?
   private let shortcuts = Shortcuts()
-  var source: String { read ? detected : prefs.source }
+  var source: String { read ? (sourceOverride ?? detected) : prefs.source }
   var output: String { history.output(read: read, source: source, defaults: prefs) }
   var pair: Pair { Pair(from: source, to: output) }
   var destinations: [String] {
@@ -71,6 +72,12 @@ import Translation
       UserDefaults.standard.set(try? JSONEncoder().encode(history), forKey: "languageHistory")
     }
     update()
+  }
+  func selectSource(_ code: String?) {
+    guard read, code != sourceOverride else { return }
+    sourceOverride = code
+    update()
+    refresh()
   }
   func requestAccess() {
     let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
@@ -164,9 +171,44 @@ import Translation
     captureMiss = false
     input = ""
     detected = ""
+    sourceOverride = nil
     target = nil
     issue = ""
     _ = state.start(true)
+  }
+  // One word often has several plausible languages. Only break a weak tie
+  // with a word recognized by the user's configured input dictionary.
+  private func detect(_ text: String) -> String {
+    guard !text.isEmpty else { return "" }
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(text)
+    let guess = recognizer.dominantLanguage
+    let code = guess.map { canonical(language($0.rawValue)) } ?? ""
+    let word = text.trimmingCharacters(in: .punctuationCharacters)
+    guard code != prefs.source, word.count <= 60, !word.isEmpty,
+      word.range(of: #"^\p{Latin}+$"#, options: .regularExpression) != nil
+    else { return code }
+    let hypotheses = recognizer.languageHypotheses(withMaximum: 3)
+    let confidence = guess.flatMap { hypotheses[$0] } ?? 0
+    guard confidence < 0.55 else { return code }
+    let checker = NSSpellChecker.shared
+    func recognizes(_ id: String) -> Bool {
+      let base = language(id).languageCode?.identifier ?? id
+      guard
+        let dict = [id.replacingOccurrences(of: "-", with: "_"), base].first(
+          where: checker.availableLanguages.contains)
+      else { return false }
+      return checker.checkSpelling(
+        of: word, startingAt: 0, language: dict, wrap: false,
+        inSpellDocumentWithTag: 0, wordCount: nil
+      ).length == 0
+    }
+    if confidence >= 0.4 && recognizes(code)
+      && hypotheses[NLLanguage(rawValue: prefs.source)] == nil
+    {
+      return code
+    }
+    return recognizes(prefs.source) ? prefs.source : code
   }
   func update() {
     job?.cancel()
@@ -175,8 +217,7 @@ import Translation
     let token = state.start(text.isEmpty)
     if !text.isEmpty { captureMiss = false }
     if read {
-      let raw = NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue
-      let next = raw.map { canonical(language($0)) } ?? ""
+      let next = sourceOverride == nil ? detect(text) : detected
       if next != detected {
         detected = next
         refresh()
@@ -213,6 +254,7 @@ import Translation
           refresh()
           return
         }
+        guard token == state.version, item == pair else { return }
         state.finish(.ready(result), for: token)
       } catch {
         if token == state.version {

@@ -5,6 +5,38 @@
   import Translation
 
   extension Controller {
+    func checkSourceOverride() {
+      model.prefs = Preferences()
+      model.read = true
+      for word in ["translator", "translation"] {
+        model.input = word
+        model.update()
+        precondition(model.source == "en", "Ambiguous English selection")
+      }
+      model.selectSource("id")
+      precondition(model.source == "id")
+      model.selectSource(nil)
+      precondition(model.source == "en")
+      model.input = "مرحبا"
+      model.update()
+      precondition(model.source == "ar", "Read should start with the detected language")
+      model.selectSource("en")
+      precondition(model.source == "en", "Explicit source should replace automatic detection")
+      model.input = "صباح الخير"
+      model.update()
+      precondition(model.source == "en", "Editing should not reset the source override")
+      model.selectSource(nil)
+      precondition(model.source == "ar", "Automatic should restore detection")
+      model.selectSource("en")
+      model.reset()
+      model.input = "مرحبا"
+      model.update()
+      precondition(model.source == "ar", "A new panel should start in Automatic")
+      precondition(model.prefs.source == Preferences().source, "Read must not change Type in")
+      print("Read source override passed")
+      NSApp.terminate(nil)
+    }
+
     func smoke() {
       Task {
         NSApp.appearance = NSAppearance(named: .aqua)

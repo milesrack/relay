@@ -11,7 +11,37 @@ struct Composer: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
         Image(systemName: m.read ? "text.viewfinder" : "square.and.pencil").foregroundStyle(muted)
-        Text(m.source.isEmpty ? "Detect language" : name(m.source)).foregroundStyle(muted)
+        if m.read {
+          Menu {
+            Button {
+              m.selectSource(nil)
+            } label: {
+              if m.sourceOverride == nil {
+                Label("Detect Automatically", systemImage: "checkmark")
+              } else {
+                Text("Detect Automatically")
+              }
+            }
+            Divider()
+            ForEach(m.available, id: \.self) { code in
+              Button {
+                m.selectSource(code)
+              } label: {
+                if m.sourceOverride == code {
+                  Label(name(code), systemImage: "checkmark")
+                } else {
+                  Text(name(code))
+                }
+              }
+            }
+          } label: {
+            Text(m.source.isEmpty ? "Detect Language" : name(m.source)).foregroundStyle(muted)
+          }.menuStyle(.borderlessButton).menuIndicator(.visible)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel("Source language")
+        } else {
+          Text(name(m.source)).foregroundStyle(muted)
+        }
         Image(systemName: "arrow.right").font(.caption).foregroundStyle(muted)
         Destinations(m: m)
         Spacer()
@@ -48,18 +78,28 @@ struct Composer: View {
         }
       case .download:
         HStack {
+          let missing = m.nextDownload(m.pair)?.pair ?? m.pair
           Text(
-            m.needsIntelligence.contains(m.pair)
-              ? "Requires Apple Intelligence"
-              : (m.statuses[m.pair] == .unsupported
-                ? "This pair is unavailable." : "Offline translation isn’t installed.")
-          ).foregroundStyle(muted)
+            m.statuses[m.pair] == .unsupported
+              ? "No translation available for this pair."
+              : "Download " + name(missing.from) + " → " + name(missing.to) + " in Settings."
+          )
+          .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
           Spacer()
-          Button("Manage Languages…") { Destinations(m: m).settings() }.buttonStyle(.link)
+          if m.read && m.sourceOverride == nil && m.source != m.prefs.source
+            && m.statuses[Pair(from: m.prefs.source, to: m.output)] == .installed
+          {
+            Button("Use " + name(m.prefs.source)) { m.selectSource(m.prefs.source) }.buttonStyle(
+              .link
+            ).fixedSize()
+          } else {
+            Button("Languages…") { Destinations(m: m).settings() }.buttonStyle(.link).fixedSize()
+          }
         }.padding(.top, 12)
       case .waiting: ProgressView().controlSize(.small).padding(.top, 10)
       case .unsupported:
-        Text("Choose a different translation language.").foregroundStyle(muted).padding(.top, 12)
+        Text("The source and translation languages are the same. Choose another language above.")
+          .foregroundStyle(muted).padding(.top, 12)
       case .failed:
         Text("Couldn’t translate. Check the language or try more text.").padding(.top, 12)
       case .ready(let value):

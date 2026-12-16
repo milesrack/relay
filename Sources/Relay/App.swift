@@ -3,7 +3,8 @@ import SwiftUI
 
 enum Diagnostics {
   #if DEBUG
-    static let offscreen = CommandLine.arguments.contains("--smoke")
+    static let offscreen = CommandLine.arguments.contains("--smoke") || sourceCheck
+    static let sourceCheck = CommandLine.arguments.contains("--check-source")
     static let integration = CommandLine.arguments.contains("--integration")
   #else
     static let offscreen = false
@@ -191,6 +192,10 @@ final class Panel: NSPanel {
     #if DEBUG
       if Diagnostics.integration {
         DispatchQueue.main.async { Controller.shared.crossChecks() }
+        return
+      }
+      if Diagnostics.sourceCheck {
+        DispatchQueue.main.async { Controller.shared.checkSourceOverride() }
         return
       }
       if Diagnostics.offscreen {

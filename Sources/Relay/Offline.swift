@@ -49,12 +49,9 @@ struct Leg {
   let pair: Pair
   let local: Bool
   let status: LanguageAvailability.Status
-  func translate(_ text: String) async throws -> String {
+  nonisolated(nonsending) func translate(_ text: String) async throws -> String {
     try Task.checkCancellation()
     if local { return try await Offline.run(pair, text: text) }
-    return try await TranslationSession(
-      installedSource: language(pair.from), target: language(pair.to),
-      preferredStrategy: .lowLatency
-    ).translate(text).targetText
+    return try await pair.translate(text)
   }
 }

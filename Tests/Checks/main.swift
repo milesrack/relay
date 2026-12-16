@@ -77,3 +77,5 @@ precondition(restored.output(read: true, source: "en", defaults: defaults) == "e
 precondition(restored.output(read: false, source: "en", defaults: defaults) == "de")
 precondition(restored.output(read: true, source: "de", defaults: defaults) == "en")
 print("Independent per-source history round trip passed")
+
+checkRoutes()

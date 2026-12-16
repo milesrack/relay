@@ -30,9 +30,7 @@
         return nil
       }
       guard let field = find(root), let original = Target.inspect(.current, field) else {
-        print("FAIL native AX lookup")
-        host.orderOut(nil)
-        return
+        preconditionFailure("Native AX lookup failed")
       }
       precondition(original.initialText == sample && original.writable)
       editor.setSelectedRange(NSRange(location: 1, length: 0))
@@ -43,6 +41,13 @@
       let current = Target.inspect(.current, field)!
       precondition(!original.apply("bad", to: current, active: false))
       print("Native AX selection, draft and stale checks passed")
+      guard await Pair(from: "en", to: "ar").status() == .installed,
+        await Pair(from: "ar", to: "en").status() == .installed
+      else {
+        print("SKIP live Arabic round trip (models unavailable)")
+        host.orderOut(nil)
+        return
+      }
       let test = Model()
       test.prefs = Preferences()
       test.history = LanguageHistory()
@@ -54,9 +59,7 @@
       guard let arabic = test.state.preview.output,
         arabic.range(of: "[ء-ي]", options: .regularExpression) != nil
       else {
-        print("LIVE translation not ready", test.state.preview)
-        host.orderOut(nil)
-        return
+        preconditionFailure("LIVE translation not ready")
       }
       precondition(original.apply(arabic, to: Target.inspect(.current, field)!, active: true))
       precondition(editor.string == "Before " + arabic + " After")
@@ -73,9 +76,7 @@
       guard let english = test.state.preview.output,
         english.range(of: "[a-zA-Z]", options: .regularExpression) != nil
       else {
-        print("LIVE reverse failed", test.state.preview)
-        host.orderOut(nil)
-        return
+        preconditionFailure("LIVE reverse failed")
       }
       precondition(whole.apply(english, to: Target.inspect(.current, field)!, active: true))
       precondition(editor.string == english)

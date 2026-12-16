@@ -1,12 +1,13 @@
 INSTALL_DIR ?= $(HOME)/Applications
 
-.PHONY: build test run install fixture
+.PHONY: build test run install fixture smoke integration
 
 build:
 	./scripts/build.sh release
 
 test:
 	swift run Checks
+	python3 -B -m unittest discover -s Tests -p 'test_*.py'
 
 run:
 	./scripts/build.sh debug
@@ -20,3 +21,12 @@ install:
 
 fixture:
 	./scripts/build-fixture.sh
+
+smoke:
+	./scripts/build.sh debug
+	.build/Relay.app/Contents/MacOS/Relay --check-source
+	.build/Relay.app/Contents/MacOS/Relay --smoke
+
+integration: fixture
+	./scripts/build.sh debug
+	.build/Relay.app/Contents/MacOS/Relay --integration

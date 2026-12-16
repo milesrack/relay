@@ -41,6 +41,10 @@
             ("secure", false), ("page", true), ("unselected", true), ("page", false),
             ("web", false),
           ] {
+            if scenario == "live", await Pair(from: "en", to: "he").status() != .installed {
+              print("SKIP live replacement (English to Hebrew unavailable)")
+              continue
+            }
             try input.fileHandleForWriting.write(contentsOf: Data((scenario + "\n").utf8))
             guard try await reader.next() == "ok" else { throw CocoaError(.fileReadUnknown) }
             try await Task.sleep(for: .milliseconds(600))

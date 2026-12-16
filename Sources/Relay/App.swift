@@ -160,10 +160,7 @@ final class Panel: NSPanel {
     model.select(model.destinations[index])
   }
   func commit() {
-    guard let result = model.state.preview.output else {
-
-      return
-    }
+    guard let result = model.state.preview.output else { return }
     guard let target = model.target else {
       copyResult()
       return

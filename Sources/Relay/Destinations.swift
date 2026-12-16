@@ -96,7 +96,8 @@ struct Catalogue: View {
             width: 28, height: 28
           ).contentShape(Rectangle())
       }.buttonStyle(.borderless).disabled(m.downloading != nil)
-        .accessibilityLabel(detail).help(detail)
+        .accessibilityLabel(detail)
+        .help(m.retry == item ? m.downloadError ?? detail : detail)
     } else if pairs.contains(where: { m.needsIntelligence.contains($0) }) {
       Text("Requires Apple Intelligence").font(.callout).foregroundStyle(.secondary)
     } else if !pairs.isEmpty && pairs.allSatisfy({ m.statuses[$0] == .unsupported }) {

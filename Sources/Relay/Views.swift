@@ -101,7 +101,7 @@ struct Composer: View {
         Text("The source and translation languages are the same. Choose another language above.")
           .foregroundStyle(muted).padding(.top, 12)
       case .failed:
-        Text("Couldn’t translate. Check the language or try more text.").padding(.top, 12)
+        Text(m.issue.isEmpty ? "Couldn’t translate. Check the language or try more text." : m.issue).padding(.top, 12)
       case .ready(let value):
         Divider().padding(.vertical, 12)
         ViewThatFits(in: .vertical) {

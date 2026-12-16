@@ -25,9 +25,9 @@ Download languages for offline translation in **Relay → Settings → Languages
 
 Relay uses Apple Translation by default, so some language pairs may require Apple Intelligence. On Apple silicon, Relay can use [Argos Translate](https://github.com/argosopentech/argos-translate) models instead for Danish, Finnish, Hebrew, Malay, Norwegian Bokmål, and Swedish.
 
-Each Argos model translates in one direction, so download both directions to read and reply. Between two non-English languages, Relay translates through English, which can reduce accuracy.
+As Argos models are unidirectional, you’ll need to download both directions to read and write in a given language. When translating between two non-English languages with Argos, Relay uses English as an intermediary, which may reduce accuracy.
 
-From the repository root, install the runtime with [uv](https://docs.astral.sh/uv/).
+To install the local runtime with [uv](https://docs.astral.sh/uv/), run the following from the repository root.
 
 ```sh
 runtime="$HOME/Library/Application Support/Relay/translator"
@@ -35,7 +35,7 @@ uv venv --python 3.12 "$runtime"
 uv pip install --python "$runtime/bin/python" --only-binary :all: -r Resources/requirements.txt
 ```
 
-Restart Relay, then download the languages you need in **Settings → Languages**.
+Once you’ve installed the runtime, restart Relay and the additional languages will be available to download in **Settings → Languages**.
 
 </details>
 

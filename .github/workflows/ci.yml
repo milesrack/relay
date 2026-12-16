@@ -1,0 +1,32 @@
+name: macOS
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select the newest stable Xcode
+        run: |
+          developer=$(ls -d /Applications/Xcode_[0-9]*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$developer/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Check toolchain
+        run: |
+          swift --version
+          xcrun --sdk macosx --show-sdk-version
+      - run: make test
+      - run: swift test
+      - run: make build
+      - name: Verify application
+        run: |
+          codesign --verify --deep --strict dist/Relay.app
+          test -x dist/Relay.app/Contents/MacOS/Relay
+          test -s dist/Relay.app/Contents/Resources/Relay.icns
+          python3 -m py_compile dist/Relay.app/Contents/Resources/local_translate.py
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache

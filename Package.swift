@@ -7,4 +7,4 @@ let package = Package(
     .target(name: "RelayCore"), .executableTarget(name: "Relay", dependencies: ["RelayCore"]),
     .executableTarget(name: "Checks", dependencies: ["RelayCore"], path: "Tests/Checks"),
     .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore"]),
-  ], swiftLanguageModes: [.v5])
+  ], swiftLanguageModes: [.v6])

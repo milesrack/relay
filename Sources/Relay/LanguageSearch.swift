@@ -33,7 +33,7 @@ struct LanguageSearch: NSViewRepresentable {
       field.stringValue = query
     }
   }
-  final class Coordinator: NSObject, NSSearchFieldDelegate {
+  @MainActor final class Coordinator: NSObject, NSSearchFieldDelegate {
     let query: Binding<String>
     init(_ query: Binding<String>) { self.query = query }
     @objc func changed(_ field: NSSearchField) {

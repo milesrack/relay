@@ -1,6 +1,5 @@
+import AppKit
 import NaturalLanguage
-import RelayCore
-import SwiftUI
 import Translation
 
 func language(_ code: String) -> Locale.Language {
@@ -28,5 +27,42 @@ struct Pair: Hashable {
   let to: String
   func status() async -> LanguageAvailability.Status {
     await Engines().route(self).status
+  }
+}
+
+@MainActor enum LanguageDetector {
+  // One word often has several plausible languages. Only break a weak tie
+  // with a word recognized by the user's configured input dictionary.
+  static func detect(_ text: String, preferred: String) -> String {
+    guard !text.isEmpty else { return "" }
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(text)
+    let guess = recognizer.dominantLanguage
+    let code = guess.map { canonical(language($0.rawValue)) } ?? ""
+    let word = text.trimmingCharacters(in: .punctuationCharacters)
+    guard code != preferred, word.count <= 60, !word.isEmpty,
+      word.range(of: #"^\p{Latin}+$"#, options: .regularExpression) != nil
+    else { return code }
+    let hypotheses = recognizer.languageHypotheses(withMaximum: 3)
+    let confidence = guess.flatMap { hypotheses[$0] } ?? 0
+    guard confidence < 0.55 else { return code }
+    let checker = NSSpellChecker.shared
+    func recognizes(_ id: String) -> Bool {
+      let base = language(id).languageCode?.identifier ?? id
+      guard
+        let dict = [id.replacingOccurrences(of: "-", with: "_"), base].first(
+          where: checker.availableLanguages.contains)
+      else { return false }
+      return checker.checkSpelling(
+        of: word, startingAt: 0, language: dict, wrap: false,
+        inSpellDocumentWithTag: 0, wordCount: nil
+      ).length == 0
+    }
+    if confidence >= 0.4 && recognizes(code)
+      && hypotheses[NLLanguage(rawValue: preferred)] == nil
+    {
+      return code
+    }
+    return recognizes(preferred) ? preferred : code
   }
 }

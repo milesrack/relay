@@ -1,4 +1,4 @@
-import NaturalLanguage
+@preconcurrency import ApplicationServices
 import RelayCore
 import SwiftUI
 import Translation
@@ -46,6 +46,7 @@ import Translation
   @Published var query = ""
   @Published var downloading: Pair?
   @Published var retry: Pair?
+  private(set) var downloadError: String?
   @Published var download: TranslationSession.Configuration?
   private var job: Task<Void, Never>?
   private var scan: Task<Void, Never>?
@@ -111,10 +112,7 @@ import Translation
       var blocked = Set<Pair>()
       var modes = [Pair: Route]()
       for code in available {
-        let pairs = [
-          Pair(from: source, to: code), Pair(from: prefs.source, to: code),
-          Pair(from: code, to: history.output(read: true, source: code, defaults: prefs)),
-        ]
+        let pairs = [Pair(from: source, to: code)] + cataloguePairs(code)
         for item in pairs where !item.from.isEmpty && item.from != item.to && next[item] == nil {
           let route = await service.route(item)
           guard !Task.isCancelled else { return }
@@ -138,13 +136,19 @@ import Translation
     guard statuses[item] == .supported, downloading == nil, let route = routes[item] else {
       return
     }
+    downloadError = nil
     retry = nil
     downloading = item
     let next = route.legs.first { $0.status == .supported }
     let part = next?.pair ?? item
     if next?.local == true {
       Task {
-        do { _ = try await Offline.run(part, text: nil) } catch { retry = item }
+        do {
+          _ = try await Offline.run(part, text: nil)
+        } catch {
+          downloadError = (error as? HelperError)?.message
+          retry = item
+        }
         downloading = nil
         refresh()
       }
@@ -154,7 +158,7 @@ import Translation
     download = .init(
       source: language(part.from), target: language(part.to), preferredStrategy: route.strategy)
   }
-  func prepare(_ session: TranslationSession) async {
+  func prepare(_ session: sending TranslationSession) async {
     guard let item = downloading else { return }
     do {
       try await session.prepareTranslation()
@@ -176,40 +180,6 @@ import Translation
     issue = ""
     _ = state.start(true)
   }
-  // One word often has several plausible languages. Only break a weak tie
-  // with a word recognized by the user's configured input dictionary.
-  private func detect(_ text: String) -> String {
-    guard !text.isEmpty else { return "" }
-    let recognizer = NLLanguageRecognizer()
-    recognizer.processString(text)
-    let guess = recognizer.dominantLanguage
-    let code = guess.map { canonical(language($0.rawValue)) } ?? ""
-    let word = text.trimmingCharacters(in: .punctuationCharacters)
-    guard code != prefs.source, word.count <= 60, !word.isEmpty,
-      word.range(of: #"^\p{Latin}+$"#, options: .regularExpression) != nil
-    else { return code }
-    let hypotheses = recognizer.languageHypotheses(withMaximum: 3)
-    let confidence = guess.flatMap { hypotheses[$0] } ?? 0
-    guard confidence < 0.55 else { return code }
-    let checker = NSSpellChecker.shared
-    func recognizes(_ id: String) -> Bool {
-      let base = language(id).languageCode?.identifier ?? id
-      guard
-        let dict = [id.replacingOccurrences(of: "-", with: "_"), base].first(
-          where: checker.availableLanguages.contains)
-      else { return false }
-      return checker.checkSpelling(
-        of: word, startingAt: 0, language: dict, wrap: false,
-        inSpellDocumentWithTag: 0, wordCount: nil
-      ).length == 0
-    }
-    if confidence >= 0.4 && recognizes(code)
-      && hypotheses[NLLanguage(rawValue: prefs.source)] == nil
-    {
-      return code
-    }
-    return recognizes(prefs.source) ? prefs.source : code
-  }
   func update() {
     job?.cancel()
     issue = ""
@@ -217,7 +187,7 @@ import Translation
     let token = state.start(text.isEmpty)
     if !text.isEmpty { captureMiss = false }
     if read {
-      let next = sourceOverride == nil ? detect(text) : detected
+      let next = sourceOverride == nil ? LanguageDetector.detect(text, preferred: prefs.source) : detected
       if next != detected {
         detected = next
         refresh()
@@ -258,6 +228,7 @@ import Translation
         state.finish(.ready(result), for: token)
       } catch {
         if token == state.version {
+          if let failure = error as? HelperError { issue = failure.message }
           state.finish(.failed, for: token)
           refresh()
         }

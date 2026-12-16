@@ -41,14 +41,8 @@ struct Composer: View {
             if !m.trusted {
               Button("Allow text access…") { m.requestAccess() }.buttonStyle(.link)
             } else {
-              Text("Select text or click in a text field.").foregroundStyle(muted)
-            }
-            Spacer()
-            Button("Paste") {
-              if let value = NSPasteboard.general.string(forType: .string) {
-                m.input = value
-                m.update()
-              }
+              Text("Couldn’t read the selection. Copy it, then paste here with ⌘V.")
+                .foregroundStyle(muted)
             }
           }.padding(.top, 10)
         }

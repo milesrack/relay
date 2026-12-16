@@ -73,18 +73,7 @@
           }
           let hebrew = model.state.preview.output ?? ""
           precondition(hebrew.contains("בוקר"))
-        let fixture = Target(
-          app: .current,
-          field: AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier),
-          draft: Draft(
-            selection: "", value: model.input, range: NSRange(location: 3, length: 0),
-            editable: true,
-            secure: false), selection: "")
-        precondition(fixture.initialText == model.input && fixture.action == "Replace")
-        model.target = fixture
-          await snap(window, "hebrewReplace")
-          NSApp.terminate(nil)
-          return
+          await snap(window, "offlineHebrew")
           model.read = true
           model.input = hebrew
           model.update()

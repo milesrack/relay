@@ -1,17 +1,9 @@
 import Foundation
 
-public let languages = ["ar", "en", "de", "it", "es", "pt", "ru", "he", "fa", "zh-Hans", "zh-Hant"]
 public struct Preferences: Codable, Equatable {
   public var source = "en", reader = "en", destination = "ar"
-  public var pins = Array(languages.dropLast())
   public var readKey = "R", writeKey = "W"
   public init() {}
-  public func choices(_ supported: Set<String>) -> [String] {
-    languages.filter { $0 != source && supported.contains($0) && pins.contains($0) }
-  }
-  public mutating func toggle(_ code: String) {
-    if pins.contains(code) { pins.removeAll { $0 == code } } else { pins.append(code) }
-  }
 }
 public enum Preview: Equatable {
   case idle, waiting, download, unsupported, failed

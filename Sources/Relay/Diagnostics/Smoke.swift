@@ -42,7 +42,6 @@
         NSApp.appearance = NSAppearance(named: .aqua)
         model.history = LanguageHistory()
         model.prefs = Preferences()
-        let originalPins = model.prefs.pins
         model.prefs.source = "pt"
         precondition(model.prefs.reader == "en" && model.source == "pt")
         model.prefs.reader = "es"
@@ -52,7 +51,7 @@
         )
         precondition(model.cataloguePairs("de").last == Pair(from: "de", to: "es"))
         model.prefs.reader = "en"
-        precondition(model.prefs.source == "pt" && model.prefs.pins == originalPins)
+        precondition(model.prefs.source == "pt")
         print("Independent defaults passed")
         model.prefs.destination = "de"
         let board = NSPasteboard.withUniqueName()

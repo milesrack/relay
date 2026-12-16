@@ -4,14 +4,7 @@ import RelayCore
 func test_preferences() throws {
   var p = Preferences()
   precondition(p.source == "en" && p.reader == "en")
-  precondition(
-    p.choices(Set(languages).subtracting(["fa"])) == [
-      "ar", "de", "it", "es", "pt", "ru", "he", "zh-Hans",
-    ])
-  p.toggle("ar")
   p.source = "de"
-  precondition(p.choices(["de", "ar", "en"]) == ["en"])
-  p.toggle("ar")
   p.destination = "it"
   let saved = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(p))
   precondition(saved == p)
@@ -80,3 +73,4 @@ print("Independent per-source history round trip passed")
 
 checkRoutes()
 try await checkProcesses()
+print("Routing and process checks passed")

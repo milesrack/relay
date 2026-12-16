@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
   name: "Relay", platforms: [.macOS("26.4")],
   targets: [
-    .target(name: "RelayCore"), .target(name: "Relay", dependencies: ["RelayCore"]),
+    .target(name: "RelayCore"), .executableTarget(name: "Relay", dependencies: ["RelayCore"]),
     .executableTarget(name: "Checks", dependencies: ["RelayCore"], path: "Tests/Checks"),
     .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore"]),
   ], swiftLanguageModes: [.v5])

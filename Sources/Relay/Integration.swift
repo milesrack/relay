@@ -134,3 +134,48 @@ struct Target {
     return true
   }
 }
+
+final class Shortcuts {
+  static let codes: [String: UInt32] = [
+    "A": 0, "S": 1, "D": 2, "F": 3, "H": 4, "G": 5, "Z": 6, "X": 7, "C": 8, "V": 9, "B": 11,
+    "Q": 12, "W": 13, "E": 14, "R": 15, "Y": 16, "T": 17, "O": 31, "U": 32, "I": 34, "P": 35,
+    "L": 37, "J": 38, "K": 40, "N": 45, "M": 46,
+  ]
+  private var refs = [EventHotKeyRef]()
+  init() {
+    var event = EventTypeSpec(
+      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(
+      GetApplicationEventTarget(),
+      { _, event, _ in
+        var key = EventHotKeyID()
+        guard
+          GetEventParameter(
+            event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+            MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr
+        else { return OSStatus(eventNotHandledErr) }
+        let read = key.id == 1
+        DispatchQueue.main.async { Controller.shared.show(read) }
+        return noErr
+      }, 1, &event, nil, nil)
+  }
+  func bind(_ keys: [String]) -> String {
+    refs.forEach { UnregisterEventHotKey($0) }
+    refs = []
+    var errors = [String]()
+    for (i, key) in keys.enumerated() {
+      var ref: EventHotKeyRef?
+      if let code = Self.codes[key],
+        RegisterEventHotKey(
+          code, UInt32(controlKey | optionKey),
+          EventHotKeyID(signature: 0x524C_4159, id: UInt32(i + 1)), GetApplicationEventTarget(), 0,
+          &ref) == noErr, let ref
+      {
+        refs.append(ref)
+      } else {
+        errors.append("⌃⌥" + key)
+      }
+    }
+    return errors.isEmpty ? "" : "Shortcut unavailable: " + errors.joined(separator: ", ")
+  }
+}

@@ -74,6 +74,20 @@ struct Target {
           }
         }
       }
+      // Safari exposes static page selections through text markers, not AXSelectedText.
+      // Keep page selections read-only even when the browser reports a writable range.
+      if role == "AXWebArea" {
+        if selected.isEmpty, let markers = attribute(field, "AXSelectedTextMarkerRange") {
+          var result: CFTypeRef?
+          if AXUIElementCopyParameterizedAttributeValue(
+            field, "AXStringForTextMarkerRange" as CFString, markers, &result) == .success
+          {
+            selected = result as? String ?? ""
+          }
+        }
+        guard !selected.isEmpty else { return nil }
+        return Target(app: app, field: field, draft: nil, selection: selected)
+      }
       // Never use a window, document or web page's entire contents as a draft.
       let value = editable ? attribute(field, kAXValueAttribute) as? String : nil
       let draft = range.flatMap {

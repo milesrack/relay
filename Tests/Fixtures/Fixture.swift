@@ -17,7 +17,9 @@ import WebKit
     edit.isRichText = false
     password.stringValue = "synthetic"
     web.navigationDelegate = self
-    web.loadHTMLString("<textarea id='box'>Hello world</textarea>", baseURL: nil)
+    web.loadHTMLString(
+      "<p>A native <strong id='word'>translator</strong> for macOS.</p><textarea id='box'>Hello world</textarea>",
+      baseURL: nil)
     DispatchQueue.main.asyncAfter(deadline: .now() + 90) { NSApp.terminate(nil) }
   }
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -52,13 +54,19 @@ import WebKit
       return
     }
     current = command
-    let view: NSView = command == "web" ? web : command == "secure" ? password : edit
+    let view: NSView =
+      ["web", "page", "unselected"].contains(command) ? web : command == "secure" ? password : edit
     window.contentView?.subviews.forEach { $0.removeFromSuperview() }
     window.contentView?.addSubview(view)
     window.makeKeyAndOrderFront(nil)
     NSApp.activate()
     window.makeFirstResponder(view)
-    if command == "web" {
+    if command == "page" || command == "unselected" {
+      let select = command == "page" ? "s.selectAllChildren(document.getElementById('word'))" : ""
+      web.evaluateJavaScript("(()=>{const s=getSelection();s.removeAllRanges();\(select)})()") {
+        _, error in self.respond(error == nil ? "ok" : "error")
+      }
+    } else if command == "web" {
       web.evaluateJavaScript(
         "const b=document.getElementById('box'); b.focus(); b.setSelectionRange(0,5);"
       ) { _, error in self.respond(error == nil ? "ok" : "error") }

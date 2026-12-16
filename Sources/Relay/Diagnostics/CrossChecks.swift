@@ -38,7 +38,8 @@
           for (scenario, read) in [
             ("selection", true), ("selection", false), ("draft", false), ("live", false),
             ("stale", false),
-            ("secure", false), ("web", false),
+            ("secure", false), ("page", true), ("unselected", true), ("page", false),
+            ("web", false),
           ] {
             try input.fileHandleForWriting.write(contentsOf: Data((scenario + "\n").utf8))
             guard try await reader.next() == "ok" else { throw CocoaError(.fileReadUnknown) }
@@ -62,12 +63,16 @@
             guard panel?.isVisible == true, model.read == read,
               previous?.processIdentifier == fixturePID
             else { throw CocoaError(.userCancelled) }
-            let empty = !trusted || scenario == "secure"
+            let empty = !trusted || scenario == "secure" || scenario == "unselected"
             let expected =
-              empty ? "" : scenario == "selection" || scenario == "web" ? "Hello" : "Hello world"
+              empty
+              ? ""
+              : scenario == "page"
+                ? "translator"
+                : scenario == "selection" || scenario == "web" ? "Hello" : "Hello world"
             var ok = model.input == expected
-            if empty || read {
-              ok = ok && model.target == nil
+            if empty || read || scenario == "page" {
+              ok = ok && model.target == nil && board.string(forType: .string) == "sentinel"
             } else if ok, model.target?.app.processIdentifier == fixturePID {
               if scenario == "stale" {
                 try input.fileHandleForWriting.write(contentsOf: Data("mutate\n".utf8))

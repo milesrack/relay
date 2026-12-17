@@ -128,8 +128,8 @@ import SwiftUI
 
   func startDownload(_ code: String) {
     guard Offline.enabled, downloading == nil else { return }
-    let routes = cataloguePairs(code).compactMap { routes[$0]?.legs }
-    let packs = TranslationRoute.missingPacks(routes, installed: Offline.installed)
+    let requiredRoutes = cataloguePairs(code).compactMap { self.routes[$0]?.legs }
+    let packs = TranslationRoute.missingPacks(requiredRoutes, installed: Offline.installed)
     guard !packs.isEmpty else { refresh(); return }
     let id = UUID()
     downloadError = nil

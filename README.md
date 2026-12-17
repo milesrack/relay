@@ -18,7 +18,7 @@ make install
 open ~/Applications/Relay.app
 ```
 
-Set up the offline [Argos Translate](https://github.com/argosopentech/argos-translate) runtime with [uv](https://docs.astral.sh/uv/):
+To install the [Argos Translate](https://github.com/argosopentech/argos-translate) runtime with [uv](https://docs.astral.sh/uv/), run the following from the repository root.
 
 ```sh
 runtime="$HOME/Library/Application Support/Relay/translator"
@@ -26,7 +26,7 @@ uv venv --python 3.12 "$runtime"
 uv pip install --python "$runtime/bin/python" --only-binary :all: -r Resources/requirements.txt
 ```
 
-Restart Relay, then download the packs you need in **Settings → Languages**. Relay does not require Apple Intelligence. Relay downloads the required reading and writing packs together. Translation between two non-English languages may go through English.
+Once you’ve installed the runtime, restart Relay and languages will be available to download in **Settings → Languages**.
 
 ## Usage
 

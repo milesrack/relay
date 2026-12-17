@@ -7,7 +7,8 @@ A native macOS translator for reading and writing across apps.
 ## Requirements
 
 - macOS 26.4+
-- Xcode or Command Line Tools with Swift 6.2+ and the macOS 26.4 SDK or later
+- Xcode or Xcode Command Line Tools (Swift 6.2+ and macOS 26.4 SDK or newer)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) to set up offline translation
 
 ## Installation
 

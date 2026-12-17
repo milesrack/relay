@@ -148,39 +148,38 @@ extension Target {
     let deadline = ContinuousClock().now + .milliseconds(180)
     func textUnderContainer(_ root: AXUIElement) -> String? {
       var budget = 96
-      var matches: [String] = []
-      var complete = true
-      func visit(_ element: AXUIElement, depth: Int) {
-        guard complete, matches.count < 2 else { return }
+      var pending = [(element: root, depth: 0)]
+      var match: String?
+      while let (element, depth) = pending.popLast() {
+        guard budget > 0, ContinuousClock().now < deadline else { return nil }
         budget -= 1
-        guard budget >= 0, ContinuousClock().now < deadline else {
-          complete = false
-          return
-        }
-        guard (depth == 0 || containsPoint(element)), readable(element) else { return }
-        guard depth <= 10 else { complete = false; return }
+        guard (depth == 0 || containsPoint(element)), readable(element) else { continue }
+        guard depth <= 10 else { return nil }
         let role = attribute(element, kAXRoleAttribute) as? String ?? ""
         let text: String?
         switch role {
         case kAXStaticTextRole, "AXLink": text = staticText(element)
         case "AXParagraph": text = semanticParagraph(element)
         case kAXTextAreaRole, kAXTextFieldRole: text = readOnlyParagraph(element)
-        case kAXGroupRole where
-          (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).isEmpty:
-          text = terminalGroupText(element)
         default:
-          guard containers.contains(role) else { return }
+          guard containers.contains(role) else { continue }
           let children = attribute(element, "AXVisibleChildren") as? [AXUIElement]
           let visible = children.flatMap { $0.isEmpty ? nil : $0 }
             ?? (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
-          guard visible.count <= budget else { complete = false; return }
-          for child in visible { visit(child, depth: depth + 1) }
-          return
+          if role == kAXGroupRole && visible.isEmpty {
+            text = terminalGroupText(element)
+          } else {
+            guard visible.count + pending.count <= budget else { return nil }
+            for child in visible.reversed() { pending.append((child, depth + 1)) }
+            continue
+          }
         }
-        if let text { matches.append(text) }
+        if let text {
+          guard match == nil else { return nil }
+          match = text
+        }
       }
-      visit(root, depth: 0)
-      return complete && matches.count == 1 ? matches.first : nil
+      return match
     }
 
     let hitRole = attribute(hit, kAXRoleAttribute) as? String

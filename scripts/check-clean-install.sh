@@ -1,0 +1,54 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# On the hosted macOS runner use the paths from the README.
+# Local callers can use two unused paths instead of changing their running setup.
+install_dir="${1:-$HOME/Applications}"
+support="${2:-$HOME/Library/Application Support/Relay}"
+app="$install_dir/Relay.app"
+if [[ -e "$app" || -e "$support" ]]; then
+  echo "Clean install check requires unused app and support paths." >&2
+  exit 1
+fi
+
+make install INSTALL_DIR="$install_dir"
+codesign --verify --deep --strict "$app"
+test -x "$app/Contents/MacOS/Relay"
+test -s "$app/Contents/Resources/Relay.icns"
+test -s "$app/Contents/Resources/argos_catalogue.json"
+
+# Launch the installed app before installing the runtime or downloading any packs.
+# Start the executable directly so we can stop only this test's process.
+"$app/Contents/MacOS/Relay" &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+sleep 3
+kill -0 "$pid"
+kill "$pid"
+wait "$pid" || true
+trap - EXIT
+
+runtime="$support/translator"
+models="$support/Models"
+helper="$app/Contents/Resources/local_translate.py"
+uv venv --python 3.12 "$runtime"
+uv pip install --python "$runtime/bin/python" --only-binary :all: -r Resources/requirements.txt
+
+for route in en_he he_en; do
+  "$runtime/bin/python" -IB "$helper" install "$route" "$models"
+done
+
+source='Good morning. How are you today?'
+hebrew="$(printf '%s' "$source" | "$runtime/bin/python" -IB "$helper" translate en_he "$models")"
+english="$(printf '%s' "$hebrew" | "$runtime/bin/python" -IB "$helper" translate he_en "$models")"
+"$runtime/bin/python" -I - "$hebrew" "$english" <<'PY'
+import re
+import sys
+
+hebrew, english = sys.argv[1:]
+assert re.search(r"[\u05d0-\u05ea]", hebrew), "English to Hebrew produced no Hebrew"
+assert "good morning" in english.lower(), "Hebrew round trip lost the greeting"
+assert "how are you" in english.lower(), "Hebrew round trip lost the question"
+print("Fresh launch, runtime setup, verified pack install and Hebrew round trip passed.")
+PY

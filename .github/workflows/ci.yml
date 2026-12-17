@@ -21,12 +21,10 @@ jobs:
           xcrun --sdk macosx --show-sdk-version
       - run: make test
       - run: swift test
-      - run: make build
-      - name: Verify application
-        run: |
-          codesign --verify --deep --strict dist/Relay.app
-          test -x dist/Relay.app/Contents/MacOS/Relay
-          test -s dist/Relay.app/Contents/Resources/Relay.icns
-          python3 -m py_compile dist/Relay.app/Contents/Resources/local_translate.py
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: '0.11.9'
+          enable-cache: false
+      - name: Check a clean install
+        run: bash scripts/check-clean-install.sh

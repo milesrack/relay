@@ -1,7 +1,6 @@
 @preconcurrency import ApplicationServices
 import RelayCore
 import SwiftUI
-import Translation
 
 @MainActor final class Model: ObservableObject {
   let smoke =
@@ -30,10 +29,8 @@ import Translation
     }) ?? LanguageHistory()
   @Published var captureMiss = false
   @Published var available = [String]()
-  @Published var statuses = [Pair: LanguageAvailability.Status]()
-  @Published var needsIntelligence = Set<Pair>()
+  @Published var statuses = [Pair: ModelAvailability]()
   private var routes = [Pair: Route]()
-  private var preparing: Pair?
   @Published var read = false
   @Published var input = ""
   @Published var detected = ""
@@ -44,22 +41,23 @@ import Translation
   @Published var trusted = false
   @Published var target: Target?
   @Published var query = ""
-  @Published var downloading: Pair?
-  @Published var retry: Pair?
-  private(set) var downloadError: String?
-  @Published var download: TranslationSession.Configuration?
+  @Published var downloading: String?
+  @Published var retry: String?
+  @Published private(set) var downloadError: String?
+  private var downloadTask: Task<Void, Never>?
+  private var downloadID: UUID?
   private var job: Task<Void, Never>?
   private var scan: Task<Void, Never>?
   private let shortcuts = Shortcuts()
-  var source: String { read ? (sourceOverride ?? detected) : prefs.source }
-  var output: String { history.output(read: read, source: source, defaults: prefs) }
+  var source: String { read ? (sourceOverride ?? detected) : canonical(language(prefs.source)) }
+  var output: String { canonical(language(history.output(read: read, source: source, defaults: prefs))) }
   var pair: Pair { Pair(from: source, to: output) }
   var destinations: [String] {
     available.filter { $0 != source && statuses[Pair(from: source, to: $0)] == .installed }
   }
   func cataloguePairs(_ code: String) -> [Pair] {
-    let readOutput = history.output(read: true, source: code, defaults: prefs)
-    return [Pair(from: prefs.source, to: code), Pair(from: code, to: readOutput)].filter {
+    let readOutput = canonical(language(history.output(read: true, source: code, defaults: prefs)))
+    return [Pair(from: canonical(language(prefs.source)), to: code), Pair(from: code, to: readOutput)].filter {
       $0.from != $0.to
     }
   }
@@ -104,70 +102,72 @@ import Translation
     scan = Task {
       defer { if !Task.isCancelled { scan = nil } }
       let service = Engines()
-      let codes = await service.languages()
+      let codes = service.languages()
       guard !Task.isCancelled else { return }
       let list = codes.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
       if available != list { available = list }
-      var next = [Pair: LanguageAvailability.Status]()
-      var blocked = Set<Pair>()
+      var next = [Pair: ModelAvailability]()
       var modes = [Pair: Route]()
       for code in available {
         let pairs = [Pair(from: source, to: code)] + cataloguePairs(code)
         for item in pairs where !item.from.isEmpty && item.from != item.to && next[item] == nil {
-          let route = await service.route(item)
+          let route = service.route(item)
           guard !Task.isCancelled else { return }
           next[item] = route.status
           modes[item] = route
-          if route.needsIntelligence { blocked.insert(item) }
         }
       }
       guard !Task.isCancelled else { return }
       let changed = statuses[pair] != next[pair]
       routes = modes
-      if needsIntelligence != blocked { needsIntelligence = blocked }
       if statuses != next { statuses = next }
       if changed && !input.isEmpty { update() }
     }
   }
-  func nextDownload(_ item: Pair) -> Leg? {
-    routes[item]?.legs.first { $0.status == .supported }
-  }
-  func startDownload(_ item: Pair) {
-    guard statuses[item] == .supported, downloading == nil, let route = routes[item] else {
-      return
-    }
+  func nextDownload(_ item: Pair) -> Pair? { routes[item]?.missing.first }
+
+  func startDownload(_ code: String) {
+    guard Offline.enabled, downloading == nil else { return }
+    let routes = cataloguePairs(code).compactMap { routes[$0]?.legs }
+    let packs = TranslationRoute.missingPacks(routes, installed: Offline.installed)
+    guard !packs.isEmpty else { refresh(); return }
+    let id = UUID()
     downloadError = nil
     retry = nil
-    downloading = item
-    let next = route.legs.first { $0.status == .supported }
-    let part = next?.pair ?? item
-    if next?.local == true {
-      Task {
-        do {
-          _ = try await Offline.run(part, text: nil)
-        } catch {
-          downloadError = (error as? HelperError)?.message
-          retry = item
+    downloading = code
+    downloadID = id
+    downloadTask = Task {
+      do {
+        for pack in packs {
+          try Task.checkCancellation()
+          if !Offline.installed(pack) {
+            _ = try await Offline.run(pack, text: nil)
+            // If a later pack fails or is cancelled, retry only what remains.
+            refresh()
+          }
         }
-        downloading = nil
-        refresh()
+        finishDownload(id)
+      } catch is CancellationError {
+        finishDownload(id)
+      } catch {
+        finishDownload(id, error: (error as? HelperError)?.message ?? "Download failed.")
       }
-      return
     }
-    preparing = part
-    download = .init(
-      source: language(part.from), target: language(part.to), preferredStrategy: route.strategy)
   }
-  func prepare(_ session: sending TranslationSession) async {
-    guard let item = downloading else { return }
-    do {
-      try await session.prepareTranslation()
-      let status = await (preparing ?? item).status()
-      guard downloading == item else { return }
-      if status != .installed { retry = item }
-    } catch { retry = item }
+
+  func cancelDownload() {
+    guard let id = downloadID else { return }
+    downloadTask?.cancel()
+    finishDownload(id)
+  }
+
+  private func finishDownload(_ id: UUID, error: String? = nil) {
+    guard id == downloadID, let item = downloading else { return }
+    downloadTask = nil
+    downloadID = nil
     downloading = nil
-    download = nil
+    downloadError = error
+    retry = error == nil ? nil : item
     refresh()
   }
   func reset() {
@@ -206,7 +206,7 @@ import Translation
     job = Task {
       do {
         try await Task.sleep(for: .milliseconds(270))
-        let route = await Engines().route(item)
+        let route = Engines().route(item)
         let status = route.status
 
         try Task.checkCancellation()
@@ -217,9 +217,9 @@ import Translation
           state.finish(.download, for: token)
           return
         }
-        let result = try await route.translate(text, pair: item)
+        let result = try await route.translate(text)
         guard token == state.version, item == pair else { return }
-        guard await item.status() == .installed else {
+        guard item.status() == .installed else {
           state.finish(.download, for: token)
           refresh()
           return

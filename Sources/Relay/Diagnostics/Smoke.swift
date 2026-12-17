@@ -2,7 +2,6 @@
   import AppKit
   import RelayCore
   import SwiftUI
-  import Translation
 
   extension Controller {
     func checkSourceOverride() {
@@ -34,6 +33,10 @@
       precondition(model.source == "ar", "A new panel should start in Automatic")
       precondition(model.prefs.source == Preferences().source, "Read must not change Type in")
       print("Read source override passed")
+      precondition(Target.textBlock("  A whole paragraph.\nAnother sentence.  ") == "A whole paragraph.\nAnother sentence.")
+      precondition(Target.textBlock("  ") == nil)
+      precondition(Target.textBlock(String(repeating: "a", count: 4_001)) == nil)
+      print("Hover text block normalization and bounds passed")
       NSApp.terminate(nil)
     }
 
@@ -78,21 +81,11 @@
         print(
           "Runtime catalogue", model.available.count, model.available, "installed",
           model.destinations, "AX", model.trusted)
-        let actual = await Engines().languages()
-        precondition(Set(model.available) == actual && !actual.isEmpty)
-        let base = await Engines().route(Pair(from: "en", to: "de"))
-        let he = await Engines().route(Pair(from: "en", to: "he"))
-        print(
-          "English-German", base.strategy, base.status, "Hebrew needs Intelligence",
-          he.needsIntelligence)
-        precondition(
-          Route(standard: .supported, enhanced: .supported, ready: false).strategy == .lowLatency)
-        precondition(
-          Route(standard: .unsupported, enhanced: .supported, ready: false).needsIntelligence)
-        precondition(
-          Route(standard: .installed, enhanced: .installed, ready: true).strategy == .lowLatency)
-        precondition(
-          Route(standard: .unsupported, enhanced: .installed, ready: true).status == .installed)
+        let actual = Engines().languages()
+        precondition(Set(model.available) == actual && actual.count == 50)
+        let he = Engines().route(Pair(from: "en", to: "he"))
+        precondition(Engines().route(Pair(from: "zh-Hans", to: "he")).legs
+          == [Pair(from: "zh-Hans", to: "en"), Pair(from: "en", to: "he")])
         let window = panel!
         if he.status == .installed && !he.legs.isEmpty {
           model.prefs.source = "en"
@@ -232,8 +225,8 @@
         NSApp.appearance = NSAppearance(named: .aqua)
         let test = Pair(from: "ar", to: "en")
         model.statuses[test] = .supported
-        model.retry = test
-        model.downloading = Pair(from: "ar-AE", to: "en")
+        model.retry = "ar"
+        model.downloading = "ar"
         model.statuses[Pair(from: "zh-Hans", to: "en")] = .installed
         model.statuses[Pair(from: "pt", to: "zh-Hans")] = .supported
         precondition(!model.missing("zh-Hans").isEmpty)
@@ -244,7 +237,7 @@
         model.statuses[Pair(from: "pt", to: "ja")] = .installed
         model.refresh()
         try? await Task.sleep(for: .milliseconds(1500))
-        let expected = await Pair(from: "pt", to: "ja").status()
+        let expected = Pair(from: "pt", to: "ja").status()
         precondition(model.statuses[Pair(from: "pt", to: "ja")] == expected)
         precondition(model.history.output(read: false, source: "pt", defaults: model.prefs) == "ar")
         await snap(settings, "generalAgain")

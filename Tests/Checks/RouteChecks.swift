@@ -1,31 +1,16 @@
 import RelayCore
-import Translation
 
 func checkRoutes() {
-  typealias Status = LanguageAvailability.Status
-  let states: [Status] = [.installed, .supported, .unsupported]
-  for ready in [true, false] {
-    for low in states {
-      for high in states {
-        func choose(_ legs: [Status]) -> TranslationRoute {
-          TranslationRoute.choose(standard: low, enhanced: high, ready: ready, legs: legs)
-        }
-        let direct = choose([])
-        precondition(
-          (direct == .requiresIntelligence)
-            == (!ready && low == .unsupported && high != .unsupported))
-        precondition(choose([.installed, .unsupported]) == direct)
-        precondition(choose([.unsupported, .installed]) == direct)
-        let installed: TranslationRoute =
-          low == .installed ? .standard : (ready && high == .installed ? .enhanced : .offline)
-        precondition(choose([.installed]) == installed)
-        precondition(choose([.installed, .installed]) == installed)
-        let downloadable: TranslationRoute =
-          low != .unsupported || (ready && high != .unsupported)
-          ? direct : .offline
-        precondition(choose([.installed, .supported]) == downloadable)
-        precondition(choose([.supported, .installed]) == downloadable)
-      }
-    }
-  }
+  let routes = [["en_ru"], ["ru_en", "en_he"], ["en_ru"]]
+  precondition(TranslationRoute.missingPacks(routes, installed: { $0 == "en_he" }) == ["en_ru", "ru_en"])
+  precondition(TranslationRoute.missingPacks(routes, installed: { $0 != "ru_en" }) == ["ru_en"])
+  precondition(TranslationRoute.missingPacks(routes, installed: { _ in true }).isEmpty)
+  let packages: Set<String> = ["en_zh", "zh_en", "en_he", "he_en", "pb_en", "en_pb", "ar_es"]
+  precondition(TranslationRoute.keys(from: "en", to: "zh", available: packages) == ["en_zh"])
+  precondition(TranslationRoute.keys(from: "zh", to: "en", available: packages) == ["zh_en"])
+  precondition(TranslationRoute.keys(from: "zh", to: "he", available: packages) == ["zh_en", "en_he"])
+  precondition(TranslationRoute.keys(from: "he", to: "pb", available: packages) == ["he_en", "en_pb"])
+  precondition(TranslationRoute.keys(from: "ar", to: "es", available: packages) == ["ar_es"])
+  precondition(TranslationRoute.keys(from: "es", to: "ar", available: packages).isEmpty)
+  precondition(TranslationRoute.keys(from: "en", to: "en", available: packages).isEmpty)
 }

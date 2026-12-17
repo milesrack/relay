@@ -31,10 +31,6 @@ final class Panel: NSPanel {
         ][key], firstResponder?.tryToPerform(NSSelectorFromString(action), with: nil) == true {
           return
         }
-        if let index = Int(key), index > 0 {
-          Controller.shared.choose(index - 1)
-          return
-        }
       }
     }
     super.sendEvent(event)
@@ -53,6 +49,7 @@ final class Panel: NSPanel {
       window.styleMask = [.titled, .closable, .miniaturizable]
       window.isReleasedWhenClosed = false
       window.isRestorable = false
+      window.delegate = self
       window.center()
       settingsWindow = window
     }
@@ -60,10 +57,18 @@ final class Panel: NSPanel {
     if model.smoke {
       settingsWindow?.setFrameOrigin(NSPoint(x: -20000, y: -20000))
       settingsWindow?.orderBack(nil)
-    } else {
+    } else if let window = settingsWindow {
+      NSApp.setActivationPolicy(.regular)
+      if window.isMiniaturized { window.deminiaturize(nil) }
+      window.makeKeyAndOrderFront(nil)
+      window.orderFrontRegardless()
       NSApp.activate()
-      settingsWindow?.makeKeyAndOrderFront(nil)
     }
+  }
+  func windowWillClose(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+    model.cancelDownload()
+    if !model.smoke { NSApp.setActivationPolicy(.accessory) }
   }
   var displayedSettings: NSWindow? { settingsWindow }
   var smokeBoard: NSPasteboard?
@@ -82,9 +87,19 @@ final class Panel: NSPanel {
     model.statuses = [:]
     model.read = read
     model.refresh()
-    let capture = Target.capture(previous)
-    if capture == nil, let app = previous, model.trusted {
-      // WebKit can expose the text area only after the first accessibility query.
+    // Snapshot the cursor when invoked; don't move it, click, or read the clipboard.
+    let point = read && !model.smoke ? CGEvent(source: nil)?.location : nil
+    func capture() -> (Target?, String?) {
+      let focused = Target.capture(previous)
+      guard read else { return (focused, focused?.initialText) }
+      if let selected = focused?.explicitSelection, !selected.isEmpty {
+        return (focused, selected)
+      }
+      return (nil, Target.hoveredText(in: previous, at: point))
+    }
+    let (target, text) = capture()
+    if target == nil && text == nil, let app = previous, model.trusted {
+      // WebKit can expose a field only after the first accessibility query.
       let version = model.state.version
       Task {
         for _ in 0..<3 {
@@ -92,19 +107,20 @@ final class Panel: NSPanel {
           guard model.state.version == version, previous == app,
             NSWorkspace.shared.frontmostApplication == app
           else { return }
-          if let field = Target.capture(app) {
-            present(read, field)
+          let (field, text) = capture()
+          if field != nil || text != nil {
+            present(read, field, text: text)
             return
           }
         }
-        present(read, nil)
+        present(read, nil, text: nil)
       }
       return
     }
-    present(read, capture)
+    present(read, target, text: text)
   }
-  private func present(_ read: Bool, _ capture: Target?) {
-    model.input = capture?.initialText ?? ""
+  private func present(_ read: Bool, _ capture: Target?, text: String?) {
+    model.input = text ?? ""
     model.captureMiss = model.input.isEmpty && (read || (!model.trusted && previous != nil))
     if !read, let capture, capture.writable { model.target = capture }
     model.update()
@@ -154,10 +170,6 @@ final class Panel: NSPanel {
     panel?.contentView = nil
     model.reset()
     previous = nil
-  }
-  func choose(_ index: Int) {
-    guard model.destinations.indices.contains(index) else { return }
-    model.select(model.destinations[index])
   }
   func commit() {
     guard let result = model.state.preview.output else { return }

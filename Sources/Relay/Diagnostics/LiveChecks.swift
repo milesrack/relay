@@ -1,7 +1,6 @@
 #if DEBUG
   import AppKit
   import RelayCore
-  import Translation
 
   extension Controller {
     @MainActor func liveChecks() async {
@@ -41,8 +40,8 @@
       let current = Target.inspect(.current, field)!
       precondition(!original.apply("bad", to: current, active: false))
       print("Native AX selection, draft and stale checks passed")
-      guard await Pair(from: "en", to: "ar").status() == .installed,
-        await Pair(from: "ar", to: "en").status() == .installed
+      guard Pair(from: "en", to: "ar").status() == .installed,
+        Pair(from: "ar", to: "en").status() == .installed
       else {
         print("SKIP live Arabic round trip (models unavailable)")
         host.orderOut(nil)

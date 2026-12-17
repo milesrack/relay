@@ -1,6 +1,5 @@
 import Foundation
 import RelayCore
-import Translation
 
 // The helper receives text on stdin only. Only an explicit install may use the network.
 enum Offline {
@@ -17,11 +16,34 @@ enum Offline {
   static let helper = Bundle.main.url(forResource: "local_translate", withExtension: "py")
   static let runtime = root?.appendingPathComponent("translator/bin/python")
   static let models = root?.appendingPathComponent("Models")
-  static let extra: Set<String> = ["he", "da", "fi", "ms", "nb", "sv"]
+  static let catalogue: Set<String> = {
+    guard let url = Bundle.main.url(forResource: "argos_catalogue", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let entries = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    else { return [] }
+    return Set(entries.keys)
+  }()
+  static let languages = Set(catalogue.flatMap { $0.split(separator: "_").map { appCode(String($0)) } })
   static var enabled: Bool {
     helper != nil && runtime.map { FileManager.default.isExecutableFile(atPath: $0.path) } == true
   }
-  static func key(_ pair: Pair) -> String { pair.from + "_" + pair.to }
+  static func modelCode(_ code: String) -> String {
+    switch code {
+    case "zh-Hans": "zh"
+    case "zh-Hant": "zt"
+    case "pt-BR": "pb"
+    default: code
+    }
+  }
+  static func appCode(_ code: String) -> String {
+    switch code {
+    case "zh": "zh-Hans"
+    case "zt": "zh-Hant"
+    case "pb": "pt-BR"
+    default: code
+    }
+  }
+  static func key(_ pair: Pair) -> String { modelCode(pair.from) + "_" + modelCode(pair.to) }
   static func installed(_ pair: Pair) -> Bool {
     guard let directory = models?.appendingPathComponent(key(pair)) else { return false }
     return ["model/model.bin", "sentencepiece.model", "metadata.json"].allSatisfy {
@@ -36,17 +58,6 @@ enum Offline {
       ], input: text, timeout: .seconds(text == nil ? 900 : 60))
   }
 }
-struct Leg {
-  let pair: Pair
-  let local: Bool
-  let status: LanguageAvailability.Status
-  nonisolated(nonsending) func translate(_ text: String) async throws -> String {
-    try Task.checkCancellation()
-    if local { return try await Offline.run(pair, text: text) }
-    return try await pair.translate(text)
-  }
-}
-
 extension HelperError {
   var message: String {
     switch self {

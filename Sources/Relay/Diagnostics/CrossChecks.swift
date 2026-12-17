@@ -41,7 +41,7 @@
             ("secure", false), ("page", true), ("unselected", true), ("page", false),
             ("web", false),
           ] {
-            if scenario == "live", await Pair(from: "en", to: "he").status() != .installed {
+            if scenario == "live", Pair(from: "en", to: "he").status() != .installed {
               print("SKIP live replacement (English to Hebrew unavailable)")
               continue
             }

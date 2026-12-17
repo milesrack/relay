@@ -1,20 +1,16 @@
-import Translation
+public enum TranslationRoute {
+  public static func missingPacks<Pack: Hashable>(
+    _ routes: [[Pack]], installed: (Pack) -> Bool
+  ) -> [Pack] {
+    var seen = Set<Pack>()
+    return routes.joined().filter { seen.insert($0).inserted && !installed($0) }
+  }
 
-/// Prefer an installed direct translation. Offer a download only if no route is ready.
-public enum TranslationRoute: Equatable {
-  case standard, enhanced, offline, requiresIntelligence, unavailable
-
-  public static func choose(
-    standard: LanguageAvailability.Status, enhanced: LanguageAvailability.Status,
-    ready: Bool, legs: [LanguageAvailability.Status] = []
-  ) -> Self {
-    if standard == .installed { return .standard }
-    if ready && enhanced == .installed { return .enhanced }
-    let viable = !legs.isEmpty && legs.allSatisfy { $0 == .supported || $0 == .installed }
-    if viable && legs.allSatisfy({ $0 == .installed }) { return .offline }
-    if standard == .supported { return .standard }
-    if ready && enhanced == .supported { return .enhanced }
-    if viable { return .offline }
-    return enhanced == .unsupported ? .unavailable : .requiresIntelligence
+  public static func keys(from: String, to: String, available: Set<String>) -> [String] {
+    guard from != to else { return [] }
+    let direct = from + "_" + to
+    if available.contains(direct) { return [direct] }
+    let first = from + "_en", second = "en_" + to
+    return available.contains(first) && available.contains(second) ? [first, second] : []
   }
 }

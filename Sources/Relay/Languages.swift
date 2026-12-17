@@ -1,21 +1,22 @@
 import AppKit
 import NaturalLanguage
-import Translation
 
 func language(_ code: String) -> Locale.Language {
   .init(identifier: code == "ar" ? "ar-SA" : code)
 }
 func canonical(_ lang: Locale.Language) -> String {
+  if lang.languageCode?.identifier == "pt", lang.region?.identifier == "BR" { return "pt-BR" }
   switch lang.minimalIdentifier {
-  case "ar-SA": return "ar"
-  case "zh": return "zh-Hans"
-  case "zh-TW": return "zh-Hant"
-  default: return lang.minimalIdentifier
+  case "zh-Hant", "zh-TW", "zh-HK": return "zh-Hant"
+  case "zh", "zh-Hans": return "zh-Hans"
+  case "pt-BR": return "pt-BR"
+  default: return lang.languageCode?.identifier ?? lang.minimalIdentifier
   }
 }
 func name(_ code: String) -> String {
   switch code {
-  case "ar": return "Arabic (Saudi Arabia)"
+  case "ar": return "Arabic"
+  case "nb": return "Norwegian Bokmål"
   case "zh-Hans": return "Chinese (Simplified)"
   case "zh-Hant": return "Chinese (Traditional)"
   default: return Locale.current.localizedString(forIdentifier: code) ?? code
@@ -25,8 +26,8 @@ func rtl(_ code: String) -> Bool { language(code).characterDirection == .rightTo
 struct Pair: Hashable {
   let from: String
   let to: String
-  func status() async -> LanguageAvailability.Status {
-    await Engines().route(self).status
+  func status() -> ModelAvailability {
+    Engines().route(self).status
   }
 }
 

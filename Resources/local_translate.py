@@ -8,23 +8,9 @@ import sys
 import tempfile
 import zipfile
 
-# Exact versions and byte counts from argos-net.com/v1. The index provides no
-# SHA-256 list. For packages without a local SHA-256, check content against
-# the pinned origin ETag (MD5 for corruption detection, HTTPS for authenticity).
-PACKAGES = {
-    "en_he": ("1_5", 125594693, "f4b75e20bd51ccef54f2e09d684f40b7f70e3682a6f17ae42dc9d496bbce4d17"),
-    "he_en": ("1_5", 115704948, "ff8ac0ce734a82f8508ff39eaa90c110f66a2df3a93f03cf6ca72c4a60093470"),
-    "en_sv": ("1_5", 107585048, "08145a822c3cfdf39a2085c01fef9522"),
-    "sv_en": ("1_5", 94928329, "c2995c3ccc63701d443a2a0a7fdea63f"),
-    "en_da": ("1_9", 67523692, "949e202d9055b41d578432a04001829f"),
-    "da_en": ("1_9", 69084740, "1f0d531daa5aa2936fd913a3c3aeec9d"),
-    "en_fi": ("1_9", 69132412, "9df3762c37d077cff793042731ec3c8c"),
-    "fi_en": ("1_9", 69019776, "c338623a55620dfad77e94fd7a10679e"),
-    "en_ms": ("1_9", 69068181, "d5689dd11842a3f19839685a2b846f95"),
-    "ms_en": ("1_9", 68979493, "16b286552a87ff4d9a324ff6719e7e4f"),
-    "en_nb": ("1_9", 66218935, "b35cb534bbc9d5a04a7f6d6591110466"),
-    "nb_en": ("1_9", 67407741, "def182ee410092a38049b0393a108bdc"),
-}
+# Explicitly pinned models. The publisher's ETags detect transfer corruption;
+# the Hebrew packs additionally use SHA-256 pins.
+PACKAGES = json.loads(Path(__file__).with_name("argos_catalogue.json").read_text())
 
 
 def load(folder):
@@ -41,7 +27,8 @@ def download(pair, archive):
     version, size, checksum = PACKAGES[pair]
     digest = hashlib.sha256() if len(checksum) == 64 else hashlib.md5(usedforsecurity=False)
     url = f"https://argos-net.com/v1/translate-{pair}-{version}.argosmodel"
-    with urllib.request.urlopen(url, timeout=60) as remote, archive.open("xb") as out:
+    request = urllib.request.Request(url, headers={"User-Agent": "Relay/1.0"})
+    with urllib.request.urlopen(request, timeout=60) as remote, archive.open("xb") as out:
         if remote.url != url:
             raise ValueError("unexpected model origin")
         while chunk := remote.read(1024 * 1024):
@@ -105,7 +92,7 @@ def translate(folder, text):
         tokens = result.hypotheses[0]
         if not tokens or len(tokens) >= 1024:
             raise RuntimeError("incomplete translation")
-        parts[i] = tokenizer.decode(tokens)
+        parts[i] = tokenizer.decode(tokens).replace("\u2581", " ").strip()
     return "".join(parts)
 
 

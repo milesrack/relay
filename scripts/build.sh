@@ -19,7 +19,7 @@ swift .build/icons.swift
 iconutil -c icns .build/Relay.iconset -o "$app/Contents/Resources/Relay.icns"
 cp "$bin/Relay" "$app/Contents/MacOS/Relay"
 cp Resources/Info.plist "$app/Contents/"
-cp Resources/local_translate.py "$app/Contents/Resources/"
+cp Resources/local_translate.py Resources/argos_catalogue.json "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign "${CODE_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"

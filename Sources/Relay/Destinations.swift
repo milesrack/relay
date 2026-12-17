@@ -1,5 +1,4 @@
 import SwiftUI
-import Translation
 
 struct Destinations: View {
   @ObservedObject var m: Model
@@ -13,7 +12,7 @@ struct Destinations: View {
         Text(
           m.source.isEmpty ? "Enter text to detect the language" : "No offline languages available")
       }
-      ForEach(Array(m.destinations.enumerated()), id: \.element) { i, code in
+      ForEach(m.destinations, id: \.self) { code in
         Button {
           m.select(code)
         } label: {
@@ -22,9 +21,7 @@ struct Destinations: View {
           } else {
             Text(name(code))
           }
-        }.keyboardShortcut(
-          i < 9
-            ? KeyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command) : nil)
+        }
       }
       Divider()
       Button("Manage Languages…", action: settings)
@@ -79,27 +76,24 @@ struct Catalogue: View {
   @ViewBuilder func control(_ code: String) -> some View {
     let pairs = m.cataloguePairs(code)
     let pending = m.missing(code)
-    if let active = m.downloading, pairs.contains(active) {
-      ProgressView().controlSize(.small).accessibilityLabel("Downloading " + name(code))
-    } else if let first = pending.first {
-      let item = m.retry.flatMap { pending.contains($0) ? $0 : nil } ?? first
-      let action = m.retry == item ? "Retry download" : "Download"
-      let next = m.nextDownload(item)
-      let part = next?.pair ?? item
-      let provider = next?.local == true ? "Argos" : "Apple"
-      let detail = action + " " + provider + " " + name(part.from) + " → " + name(part.to)
+    if m.downloading == code {
+      Button(action: m.cancelDownload) {
+        ProgressView().controlSize(.small).frame(width: 28, height: 28)
+      }.buttonStyle(.borderless).accessibilityLabel("Cancel download for " + name(code))
+        .help("Cancel download")
+    } else if !pending.isEmpty {
+      let action = m.retry == code ? "Retry download" : "Download"
+      let detail = action + " " + name(code)
       Button {
-        m.startDownload(item)
+        m.startDownload(code)
       } label: {
-        Image(systemName: m.retry == item ? "arrow.clockwise.circle" : "arrow.down.circle")
+        Image(systemName: m.retry == code ? "arrow.clockwise.circle" : "arrow.down.circle")
           .font(.system(size: 16, weight: .medium)).foregroundStyle(Color.accentColor).frame(
             width: 28, height: 28
           ).contentShape(Rectangle())
-      }.buttonStyle(.borderless).disabled(m.downloading != nil)
+      }.buttonStyle(.borderless).disabled(m.downloading != nil || !Offline.enabled)
         .accessibilityLabel(detail)
-        .help(m.retry == item ? m.downloadError ?? detail : detail)
-    } else if pairs.contains(where: { m.needsIntelligence.contains($0) }) {
-      Text("Requires Apple Intelligence").font(.callout).foregroundStyle(.secondary)
+        .help(m.retry == code ? m.downloadError ?? detail : detail)
     } else if !pairs.isEmpty && pairs.allSatisfy({ m.statuses[$0] == .unsupported }) {
       Image(systemName: "minus.circle").foregroundStyle(.secondary).help(
         "Unavailable with the selected languages"

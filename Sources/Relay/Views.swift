@@ -1,6 +1,5 @@
 import RelayCore
 import SwiftUI
-import Translation
 
 struct Composer: View {
   @ObservedObject var m: Model
@@ -78,10 +77,10 @@ struct Composer: View {
         }
       case .download:
         HStack {
-          let missing = m.nextDownload(m.pair)?.pair ?? m.pair
+          let missing = m.nextDownload(m.pair) ?? m.pair
           Text(
-            m.statuses[m.pair] == .unsupported
-              ? "No translation available for this pair."
+            !Offline.enabled ? "Set up Argos in Settings."
+              : m.statuses[m.pair] == .unsupported ? "No translation available for this pair."
               : "Download " + name(missing.from) + " → " + name(missing.to) + " in Settings."
           )
           .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
@@ -172,6 +171,9 @@ struct Setup: View {
   func picker(_ label: String, _ value: Binding<String>) -> some View {
     Picker(label, selection: value) { ForEach(m.available, id: \.self) { Text(name($0)).tag($0) } }
   }
+  func normalized(_ selection: Binding<String>) -> Binding<String> {
+    Binding(get: { canonical(language(selection.wrappedValue)) }, set: { selection.wrappedValue = $0 })
+  }
   func key(_ label: String, _ value: Binding<String>, _ other: String) -> some View {
     Picker(label, selection: value) {
       ForEach(Shortcuts.codes.keys.sorted(), id: \.self) { c in
@@ -182,10 +184,15 @@ struct Setup: View {
   var body: some View {
     Form {
       Section("General") {
-        picker("Type in", $m.prefs.source)
-        picker("Translate to", $m.prefs.reader)
+        picker("Type in", normalized($m.prefs.source))
+        picker("Translate to", normalized($m.prefs.reader))
       }
-      Section("Languages") { Catalogue(m: m) }
+      Section("Languages") {
+        if !Offline.enabled {
+          Link("Set up Argos…", destination: URL(string: "https://github.com/milesrack/relay#installation")!)
+        }
+        Catalogue(m: m)
+      }
       Section("Keyboard shortcuts") {
         key("Read selection", $m.prefs.readKey, m.prefs.writeKey)
         key("Compose", $m.prefs.writeKey, m.prefs.readKey)
@@ -206,10 +213,7 @@ struct Setup: View {
     }.formStyle(.grouped).frame(
       width: 500, height: min(662, (NSScreen.main?.visibleFrame.height ?? 720) - 70)
     )
-    .onAppear {
-      if !m.smoke { NSApp.activate() }
-      m.refresh()
-    }
+    .onAppear { m.refresh() }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     ) { _ in m.refresh() }
@@ -217,6 +221,5 @@ struct Setup: View {
       _ in if !m.smoke { m.refresh() }
     }
     .task { await m.watchAvailability(settings: true) }
-    .translationTask(m.download) { session in await m.prepare(session) }
   }
 }

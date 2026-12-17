@@ -1,85 +1,43 @@
 import Foundation
-import FoundationModels
 import RelayCore
-import Translation
+
+enum ModelAvailability: Equatable {
+  case installed, supported, unsupported
+}
 
 struct Route {
-  let status: LanguageAvailability.Status
-  let strategy: TranslationSession.Strategy
-  let needsIntelligence: Bool
-  let legs: [Leg]
-  nonisolated(nonsending) func translate(_ text: String, pair: Pair) async throws -> String {
-    if legs.isEmpty {
-      return try await pair.translate(text, enhanced: strategy == .highFidelity)
-    }
+  let legs: [Pair]
+  let missing: [Pair]
+  let status: ModelAvailability
+
+  init(legs: [Pair], installed: (Pair) -> Bool, enabled: Bool) {
+    self.legs = legs
+    missing = legs.filter { !installed($0) }
+    status = legs.isEmpty ? .unsupported : enabled && missing.isEmpty ? .installed : .supported
+  }
+
+  nonisolated(nonsending) func translate(_ text: String) async throws -> String {
     var result = text
-    for leg in legs { result = try await leg.translate(result) }
+    for leg in legs {
+      try Task.checkCancellation()
+      result = try await Offline.run(leg, text: result)
+    }
     return result
   }
-  init(
-    standard: LanguageAvailability.Status, enhanced: LanguageAvailability.Status,
-    ready: Bool, legs: [Leg] = []
-  ) {
-    let choice = TranslationRoute.choose(
-      standard: standard, enhanced: enhanced, ready: ready, legs: legs.map(\.status))
-    self.legs = choice == .offline ? legs : []
-    strategy = choice == .enhanced ? .highFidelity : .lowLatency
-    needsIntelligence = choice == .requiresIntelligence
-    switch choice {
-    case .standard: status = standard
-    case .enhanced: status = enhanced
-    case .offline: status = legs.allSatisfy { $0.status == .installed } ? .installed : .supported
-    case .unavailable, .requiresIntelligence: status = .unsupported
-    }
-  }
 }
+
 struct Engines {
-  let standard = LanguageAvailability(preferredStrategy: .lowLatency)
-  let enhanced = LanguageAvailability(preferredStrategy: .highFidelity)
-  var ready: Bool {
-    if case .available = SystemLanguageModel.default.availability { return true }
-    return false
-  }
-  func languages() async -> Set<String> {
-    let base = await standard.supportedLanguages.map(canonical)
-    return Set(base).union(await enhanced.supportedLanguages.map(canonical))
-      .union(Offline.enabled ? Offline.extra : [])
-  }
-  func route(_ item: Pair) async -> Route {
-    let a = language(item.from)
-    let b = language(item.to)
-    let low = await standard.status(from: a, to: b)
-    let intelligence = ready
-    let high: LanguageAvailability.Status =
-      low == .installed || (low == .supported && !intelligence)
-      ? .unsupported : await enhanced.status(from: a, to: b)
-    let apple = Route(standard: low, enhanced: high, ready: intelligence)
-    guard apple.status != .installed, Offline.enabled,
-      Offline.extra.contains(item.from) || Offline.extra.contains(item.to)
-    else { return apple }
-    var legs = [Leg]()
-    for part in [Pair(from: item.from, to: "en"), Pair(from: "en", to: item.to)]
-    where part.from != part.to {
-      let local = Offline.extra.contains(part.from) || Offline.extra.contains(part.to)
-      let status: LanguageAvailability.Status
-      if local {
-        status = Offline.installed(part) ? .installed : .supported
-      } else {
-        status = await standard.status(from: language(part.from), to: language(part.to))
-      }
-      guard status != .unsupported else { return apple }
-      legs.append(Leg(pair: part, local: local, status: status))
+  func languages() -> Set<String> { Offline.languages }
+
+  func route(_ item: Pair) -> Route {
+    let keys = TranslationRoute.keys(
+      from: Offline.modelCode(item.from), to: Offline.modelCode(item.to),
+      available: Offline.catalogue)
+    let legs = keys.compactMap { key -> Pair? in
+      let codes = key.split(separator: "_")
+      guard codes.count == 2 else { return nil }
+      return Pair(from: Offline.appCode(String(codes[0])), to: Offline.appCode(String(codes[1])))
     }
-    return Route(standard: low, enhanced: high, ready: intelligence, legs: legs)
-  }
-}
-
-
-extension Pair {
-  func translate(_ text: String, enhanced: Bool = false) async throws -> String {
-    try await TranslationSession(
-      installedSource: language(from), target: language(to),
-      preferredStrategy: enhanced ? .highFidelity : .lowLatency
-    ).translate(text).targetText
+    return Route(legs: legs, installed: Offline.installed, enabled: Offline.enabled)
   }
 }

@@ -25,11 +25,12 @@ func test_stale() {
   precondition(s.preview.output == nil)
 }
 func test_insertion() {
-  for i in 0..<16 {
+  for i in 0..<32 {
     precondition(
       safeInsertion(
-        active: i & 1 > 0, sameField: i & 2 > 0, sameRange: i & 4 > 0, current: i & 8 > 0)
-        == (i == 15))
+        active: i & 1 > 0, sameWindow: i & 16 > 0, sameField: i & 2 > 0,
+        sameRange: i & 4 > 0, current: i & 8 > 0)
+        == (i == 31))
   }
 }
 try test_preferences()

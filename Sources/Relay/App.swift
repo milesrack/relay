@@ -41,6 +41,7 @@ final class Panel: NSPanel {
   let model = Model()
   var panel: Panel?
   private var settingsWindow: NSWindow?
+  private var committing = false
   func showSettings() {
     if settingsWindow == nil {
       let window = RelaySettingsWindow(
@@ -75,6 +76,8 @@ final class Panel: NSPanel {
   var fixturePID: pid_t?
   var previous: NSRunningApplication?
   func show(_ read: Bool) {
+    guard !committing else { return }
+    if panel?.isVisible == true { close() }
     let front =
       Diagnostics.offscreen ? nil : NSWorkspace.shared.frontmostApplication
     if Diagnostics.integration {
@@ -121,7 +124,7 @@ final class Panel: NSPanel {
   }
   private func present(_ read: Bool, _ capture: Target?, text: String?) {
     model.input = text ?? ""
-    model.captureMiss = model.input.isEmpty && (read || (!model.trusted && previous != nil))
+    model.captureMiss = model.input.isEmpty && (read || previous != nil)
     if !read, let capture, capture.writable { model.target = capture }
     model.update()
     let screen =
@@ -162,8 +165,11 @@ final class Panel: NSPanel {
     }
   }
   func windowDidResignKey(_ notification: Notification) {
-    guard !model.smoke else { return }
-    if panel?.attachedSheet == nil { close() }
+    guard !model.smoke, !committing,
+      let window = notification.object as? NSWindow, window === panel,
+      window.isVisible, window.attachedSheet == nil
+    else { return }
+    close()
   }
   func close() {
     panel?.orderOut(nil)
@@ -177,12 +183,37 @@ final class Panel: NSPanel {
       copyResult()
       return
     }
-    if target.replace(result, current: panel?.isKeyWindow == true) {
-      close()
-    } else {
-      model.target = nil
-      model.issue = "Couldn’t update the original field. Copy instead."
+    guard !committing else { return }
+    guard let panel, panel.isKeyWindow else {
+      replacementMiss()
+      return
     }
+    committing = true
+    // Release the panel's keyboard focus before revalidating the original editor.
+    panel.orderOut(nil)
+    Task { @MainActor in
+      defer { committing = false }
+      for _ in 0..<6 {
+        try? await Task.sleep(for: .milliseconds(25))
+        guard NSWorkspace.shared.frontmostApplication == target.app else {
+          // Don't steal focus back or write to a different app.
+          close()
+          return
+        }
+        guard let current = Target.capture(target.app) else { continue }
+        if target.apply(result, to: current, active: target.app.isActive) {
+          close()
+          return
+        }
+        break
+      }
+      replacementMiss()
+      panel.makeKeyAndOrderFront(nil)
+    }
+  }
+  private func replacementMiss() {
+    model.target = nil
+    model.issue = "Couldn’t update the original field. Copy instead."
   }
   func copyResult() {
     guard let text = model.state.preview.output else { return }

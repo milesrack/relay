@@ -75,6 +75,8 @@
             try? await Task.sleep(for: .milliseconds(100))
           }
         }
+        await hoverChecks()
+        await inlineHoverChecks()
         await liveChecks()
         show(false)
         await waitScan()
@@ -83,6 +85,18 @@
           model.destinations, "AX", model.trusted)
         let actual = Engines().languages()
         precondition(Set(model.available) == actual && actual.count == 50)
+        let routeEngine = Engines()
+        var routesChecked = 0
+        for from in actual {
+          for to in actual where from != to {
+            let legs = routeEngine.route(Pair(from: from, to: to)).legs
+            precondition(legs.count == 1 || legs.count == 2)
+            precondition(legs.first?.from == from && legs.last?.to == to)
+            precondition(legs.count == 1 || legs.first?.to == legs.last?.from)
+            routesChecked += 1
+          }
+        }
+        print("Catalogue routes checked:", routesChecked)
         let he = Engines().route(Pair(from: "en", to: "he"))
         precondition(Engines().route(Pair(from: "zh-Hans", to: "he")).legs
           == [Pair(from: "zh-Hans", to: "en"), Pair(from: "en", to: "he")])

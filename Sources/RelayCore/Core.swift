@@ -26,8 +26,10 @@ public struct State {
     if token == version { preview = value }
   }
 }
-public func safeInsertion(active: Bool, sameField: Bool, sameRange: Bool, current: Bool) -> Bool {
-  active && sameField && sameRange && current
+public func safeInsertion(
+  active: Bool, sameWindow: Bool = true, sameField: Bool, sameRange: Bool, current: Bool
+) -> Bool {
+  active && sameWindow && sameField && sameRange && current
 }
 
 /// AX ranges are UTF-16 offsets. A caret means the draft, never the word under the cursor.
@@ -36,6 +38,7 @@ public struct Draft: Equatable {
   public let text: String
   public let scope: Scope
   public let range: NSRange
+  public let editable: Bool
   private let value: String?
   public init?(selection: String, value: String?, range: NSRange, editable: Bool, secure: Bool) {
     guard !secure, range.location >= 0, range.length >= 0 else { return nil }
@@ -44,6 +47,7 @@ public struct Draft: Equatable {
       else { return nil }
     }
     self.range = range
+    self.editable = editable
     self.value = value
     if range.length > 0 {
       if let value {
@@ -63,6 +67,10 @@ public struct Draft: Equatable {
       text = value
       scope = value.isEmpty ? .caret : .field
     }
+  }
+  public var wholeFieldRange: NSRange? {
+    guard scope == .field, let value else { return nil }
+    return NSRange(location: 0, length: value.utf16.count)
   }
   public func valueReplacingText(with replacement: String) -> String? {
     guard let value else { return nil }

@@ -70,7 +70,7 @@ struct Composer: View {
             if !m.trusted {
               Button("Allow text access…") { m.requestAccess() }.buttonStyle(.link)
             } else {
-              Text("Couldn’t read the selection. Copy it, then paste here with ⌘V.")
+              Text(m.read ? "No text found. Select some text and try again." : "No draft found. Click in the text field and try again.")
                 .foregroundStyle(muted)
             }
           }.padding(.top, 10)

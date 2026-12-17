@@ -34,7 +34,7 @@ Grant Relay Accessibility access to read and replace text in other apps.
 
 | Shortcut | Action |
 | --- | --- |
-| <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>R</kbd> | Read selected text in your preferred language |
+| <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>R</kbd> | Read selected text or text under the pointer |
 | <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>W</kbd> | Translate a selection or the current draft |
 | <kbd>Return</kbd> | Replace, insert, or copy the translation |
 | <kbd>Esc</kbd> | Close Relay’s panel |

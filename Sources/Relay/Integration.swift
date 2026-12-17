@@ -9,6 +9,7 @@ struct Target {
   let draft: Draft?
   let selection: String
   var webField = false
+  var window: AXUIElement?
   var initialText: String { draft?.text ?? selection }
   static func attribute(_ field: AXUIElement, _ key: String) -> CFTypeRef? {
     var result: CFTypeRef?
@@ -29,12 +30,31 @@ struct Target {
     }
     let root = AXUIElementCreateApplication(app.processIdentifier)
     let system = AXUIElementCreateSystemWide()
-    guard
-      // A nonactivating Relay panel owns system focus while the source app remains active.
-      let field = element(root, kAXFocusedUIElementAttribute)
-        ?? element(system, kAXFocusedUIElementAttribute)
+    let focusedWindow = element(root, kAXFocusedWindowAttribute)
+    // During a panel handoff the system and the source app may temporarily disagree.
+    for field in [element(root, kAXFocusedUIElementAttribute),
+                  element(system, kAXFocusedUIElementAttribute)].compactMap({ $0 }) {
+      guard var target = inspect(app, field) else { continue }
+      if let window = target.window, let focusedWindow, !CFEqual(window, focusedWindow) {
+        continue
+      }
+      target.window = target.window ?? focusedWindow
+      return target
+    }
+    return nil
+  }
+  static func textValue(_ field: AXUIElement) -> String? {
+    let value = attribute(field, kAXValueAttribute)
+    return (value as? String) ?? (value as? NSAttributedString)?.string
+  }
+  static func selectedRange(_ field: AXUIElement) -> NSRange? {
+    guard let raw = attribute(field, kAXSelectedTextRangeAttribute),
+      CFGetTypeID(raw) == AXValueGetTypeID()
     else { return nil }
-    return inspect(app, field)
+    var range = CFRange()
+    guard AXValueGetValue(raw as! AXValue, .cfRange, &range), range.location >= 0, range.length >= 0
+    else { return nil }
+    return NSRange(location: range.location, length: range.length)
   }
   static func inspect(_ app: NSRunningApplication, _ focused: AXUIElement) -> Target? {
     var node: AXUIElement? = focused
@@ -86,10 +106,11 @@ struct Target {
           }
         }
         guard !selected.isEmpty else { return nil }
-        return Target(app: app, field: field, draft: nil, selection: selected)
+        return Target(app: app, field: field, draft: nil, selection: selected,
+                      window: element(field, kAXWindowAttribute))
       }
       // Never use a window, document or web page's entire contents as a draft.
-      let value = editable ? attribute(field, kAXValueAttribute) as? String : nil
+      let value = editable ? textValue(field) : nil
       let draft = range.flatMap {
         Draft(selection: selected, value: value, range: $0, editable: editable, secure: false)
       }
@@ -98,7 +119,8 @@ struct Target {
           app: app, field: field, draft: draft,
           selection: selected.isEmpty && range == nil ? value ?? "" : selected,
           webField: textRole
-            && chain.contains { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" })
+            && chain.contains { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" },
+          window: element(field, kAXWindowAttribute))
       }
     }
     return nil
@@ -109,7 +131,7 @@ struct Target {
       && flag.boolValue
   }
   private var writeKey: String? {
-    guard let draft else { return nil }
+    guard let draft, draft.editable, Self.textValue(field)?.contains("\u{fffc}") != true else { return nil }
     // WebKit can acknowledge AXSelectedText without editing a textarea.
     // Use the verified value snapshot only for a plain HTML input/textarea.
     if webField,
@@ -125,27 +147,60 @@ struct Target {
     }
     return nil
   }
-  var writable: Bool { writeKey != nil }
-  var action: String { draft?.scope == .caret ? "Insert" : "Replace" }
-  func replace(_ text: String, current: Bool) -> Bool {
-    guard current, let now = Self.capture(app) else { return false }
-    return apply(
-      text, to: now, active: app.isActive && NSWorkspace.shared.frontmostApplication == app)
+  private var canReplaceThroughSelection: Bool {
+    !webField && draft?.wholeFieldRange != nil && draft?.text.contains("\u{fffc}") != true
+      && Self.canSet(field, kAXSelectedTextRangeAttribute)
+      && Self.canSet(field, kAXSelectedTextAttribute)
   }
+  var writable: Bool { writeKey != nil || canReplaceThroughSelection }
+  var action: String { draft?.scope == .caret ? "Insert" : "Replace" }
+
   func apply(_ text: String, to now: Target, active: Bool) -> Bool {
-    guard let draft, let key = now.writeKey, app == now.app,
-      safeInsertion(
-        active: active, sameField: CFEqual(field, now.field), sameRange: draft == now.draft,
-        current: true)
-    else { return false }
-    let expected = draft.valueReplacingText(with: text)
-    guard let result = key == kAXValueAttribute ? expected : text else { return false }
-    let outcome = AXUIElementSetAttributeValue(field, key as CFString, result as CFString)
-    guard outcome == .success else { return false }
-    if let expected, let actual = Self.attribute(field, kAXValueAttribute) as? String {
-      return expected == actual
+    let sameWindow = if let window, let currentWindow = now.window {
+      CFEqual(window, currentWindow)
+    } else {
+      window == nil && now.window == nil
     }
-    return true
+    guard let draft, app == now.app,
+      safeInsertion(
+        active: active, sameWindow: sameWindow, sameField: CFEqual(field, now.field),
+        sameRange: draft == now.draft, current: true)
+    else { return false }
+
+    let expected = draft.valueReplacingText(with: text)
+    if let key = now.writeKey, let result = key == kAXValueAttribute ? expected : text {
+      let outcome = AXUIElementSetAttributeValue(now.field, key as CFString, result as CFString)
+      if let expected, Self.textValue(now.field) == expected { return true }
+      if outcome == .success && expected == nil { return true }
+      // Never try a second edit unless the text and selection are demonstrably unchanged.
+      guard draft.scope == .field, Self.textValue(now.field) == draft.text,
+        Self.selectedRange(now.field) == draft.range
+      else { return false }
+    }
+    return now.replaceWholeFieldThroughSelection(with: text)
+  }
+
+  // Some native editors support replacing a selection but don't accept an AXValue write.
+  func replaceWholeFieldThroughSelection(with text: String) -> Bool {
+    guard canReplaceThroughSelection, let draft, let span = draft.wholeFieldRange,
+      let expected = draft.valueReplacingText(with: text),
+      Self.textValue(field) == draft.text, Self.selectedRange(field) == draft.range
+    else { return false }
+    func setRange(_ span: NSRange) -> Bool {
+      var range = CFRange(location: span.location, length: span.length)
+      guard let value = AXValueCreate(.cfRange, &range) else { return false }
+      return AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, value)
+        == .success
+    }
+    guard setRange(span) else { return false }
+    if Self.selectedRange(field) == span && Self.textValue(field) == draft.text {
+      _ = AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString)
+      if Self.textValue(field) == expected { return true }
+    }
+    if Self.selectedRange(field) == span && Self.textValue(field) == draft.text {
+      _ = setRange(draft.range)
+    }
+    return false
   }
 }
 

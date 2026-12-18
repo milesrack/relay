@@ -35,7 +35,7 @@ helper="$app/Contents/Resources/local_translate.py"
 uv venv --python 3.12 "$runtime"
 uv pip install --python "$runtime/bin/python" --only-binary :all: -r Resources/requirements.txt
 
-for route in en_he he_en; do
+for route in en_he he_en en_es es_en; do
   "$runtime/bin/python" -IB "$helper" install "$route" "$models"
 done
 
@@ -52,3 +52,16 @@ assert "good morning" in english.lower(), "Hebrew round trip lost the greeting"
 assert "how are you" in english.lower(), "Hebrew round trip lost the question"
 print("Fresh launch, runtime setup, verified pack install and Hebrew round trip passed.")
 PY
+
+# Spanish Read needs the es_en model, not just the en_es writing model.
+spanish='Buenos días. La biblioteca está abierta.'
+english="$(printf '%s' "$spanish" | "$runtime/bin/python" -IB "$helper" translate es_en "$models")"
+spanish="$(printf '%s' "$english" | "$runtime/bin/python" -IB "$helper" translate en_es "$models")"
+"$runtime/bin/python" -I - "$english" "$spanish" <<'PYTEST'
+import sys
+
+english, spanish = (text.lower() for text in sys.argv[1:])
+assert "good morning" in english and "library is open" in english, english
+assert "buenos días" in spanish and "biblioteca está abierta" in spanish, spanish
+print("Spanish Read and Compose passed.")
+PYTEST

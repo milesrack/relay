@@ -2,3 +2,5 @@ ctranslate2==4.9.3
 sentencepiece==0.2.3
 numpy==2.5.5
 pyyaml==6.0.5
+sacremoses==0.2.0
+subword-nmt==0.3.8

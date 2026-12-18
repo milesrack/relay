@@ -36,6 +36,19 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(list(self.folder.parent.iterdir()), [self.folder])
         self.assertEqual((self.folder / "previous").read_bytes(), b"working")
 
+    def test_preserve_bpe_codes_for_validation_and_install(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("pkg/metadata.json", '{"from_code":"en","to_code":"he"}')
+            package.writestr("pkg/bpe.model", "#version: 0.2\na b\n")
+            package.writestr("pkg/model/model.bin", b"new")
+        self.data = archive.getvalue()
+        with patch.object(models, "load", side_effect=lambda root: self.assertTrue(
+            (root / "bpe.model").is_file()
+        )):
+            self.assertEqual(self.install(self.data), 0)
+        self.assertTrue((self.folder / "bpe.model").is_file())
+
     def test_reject_altered_truncated_and_oversized_before_extraction(self):
         with patch.object(models, "load") as load:
             for algorithm in ("md5", "sha256"):

@@ -46,9 +46,11 @@ enum Offline {
   static func key(_ pair: Pair) -> String { modelCode(pair.from) + "_" + modelCode(pair.to) }
   static func installed(_ pair: Pair) -> Bool {
     guard let directory = models?.appendingPathComponent(key(pair)) else { return false }
-    return ["model/model.bin", "sentencepiece.model", "metadata.json"].allSatisfy {
-      FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0).path)
+    func readable(_ file: String) -> Bool {
+      FileManager.default.isReadableFile(atPath: directory.appendingPathComponent(file).path)
     }
+    return readable("model/model.bin") && readable("metadata.json")
+      && (readable("sentencepiece.model") || readable("bpe.model"))
   }
   static func run(_ pair: Pair, text: String?) async throws -> String {
     guard let runtime, let helper, let models else { throw HelperError.launch }
@@ -62,7 +64,8 @@ extension HelperError {
   var message: String {
     switch self {
     case .timedOut: "The offline translator timed out. Try again."
-    case .launch, .failed(70): "Check the Argos runtime installation."
+    case .launch, .failed(78): "Update the Argos runtime using the setup commands in the README."
+    case .failed(70): "The offline language model couldn’t run."
     case .failed(75): "This sentence is too long. Try a shorter selection."
     case .failed(65): "The downloaded language model failed verification."
     case .failed(66): "The offline language model couldn’t be opened."

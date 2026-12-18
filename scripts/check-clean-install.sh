@@ -35,7 +35,7 @@ helper="$app/Contents/Resources/local_translate.py"
 uv venv --python 3.12 "$runtime"
 uv pip install --python "$runtime/bin/python" --only-binary :all: -r Resources/requirements.txt
 
-for route in en_he he_en en_es es_en; do
+for route in en_he he_en en_es es_en en_da da_en; do
   "$runtime/bin/python" -IB "$helper" install "$route" "$models"
 done
 
@@ -64,4 +64,19 @@ english, spanish = (text.lower() for text in sys.argv[1:])
 assert "good morning" in english and "library is open" in english, english
 assert "buenos días" in spanish and "biblioteca está abierta" in spanish, spanish
 print("Spanish Read and Compose passed.")
+PYTEST
+
+# Danish uses BPE on both legs rather than SentencePiece.
+source='Good morning. The library is open today.'
+danish="$(printf '%s' "$source" | "$runtime/bin/python" -IB "$helper" translate en_da "$models")"
+english="$(printf '%s' "$danish" | "$runtime/bin/python" -IB "$helper" translate da_en "$models")"
+test -s "$models/en_da/bpe.model"
+test -s "$models/da_en/bpe.model"
+"$runtime/bin/python" -I - "$danish" "$english" <<'PYTEST'
+import sys
+
+danish, english = (text.lower() for text in sys.argv[1:])
+assert "godmorgen" in danish or "god morgen" in danish, danish
+assert "library" in english and "open" in english, english
+print("Danish BPE round trip passed.")
 PYTEST

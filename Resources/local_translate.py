@@ -13,12 +13,40 @@ import zipfile
 PACKAGES = json.loads(Path(__file__).with_name("argos_catalogue.json").read_text())
 
 
+class BPETokenizer:
+    def __init__(self, path, source, target):
+        from sacremoses import MosesDetokenizer, MosesPunctNormalizer, MosesTokenizer
+        from subword_nmt.apply_bpe import BPE
+
+        self.normalizer = MosesPunctNormalizer(lang=source)
+        self.tokenizer = MosesTokenizer(lang=source)
+        self.detokenizer = MosesDetokenizer(lang=target)
+        with path.open(encoding="utf-8") as codes:
+            self.bpe = BPE(codes)
+
+    def encode(self, text):
+        words = self.tokenizer.tokenize(self.normalizer.normalize(text))
+        return self.bpe.segment_tokens(words)
+
+    def decode(self, tokens):
+        return self.detokenizer.detokenize(" ".join(tokens).replace("@@ ", "").split())
+
+
 def load(folder):
     import ctranslate2
-    import sentencepiece
 
-    return (sentencepiece.SentencePieceProcessor(model_file=str(folder / "sentencepiece.model")),
-            ctranslate2.Translator(str(folder / "model"), device="cpu", intra_threads=3))
+    sentencepiece_path = folder / "sentencepiece.model"
+    bpe_path = folder / "bpe.model"
+    if sentencepiece_path.is_file():
+        import sentencepiece
+
+        tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(sentencepiece_path))
+    elif bpe_path.is_file():
+        meta = json.loads((folder / "metadata.json").read_text())
+        tokenizer = BPETokenizer(bpe_path, meta["from_code"], meta["to_code"])
+    else:
+        raise ValueError("missing tokenizer")
+    return tokenizer, ctranslate2.Translator(str(folder / "model"), device="cpu", intra_threads=3)
 
 
 def download(pair, archive):
@@ -67,7 +95,7 @@ def install(pair, folder):
                 raise ValueError("oversized package")
             for item in package.infolist():
                 relative = item.filename.partition("/")[2]
-                if relative in {"metadata.json", "sentencepiece.model", "README.md", "LICENSE"} or re.fullmatch(
+                if relative in {"metadata.json", "sentencepiece.model", "bpe.model", "README.md", "LICENSE"} or re.fullmatch(
                     r"model/[a-zA-Z0-9_-]+[.](bin|json|txt)", relative
                 ):
                     with package.open(item) as source, (root / relative).open("xb") as target:
@@ -83,7 +111,10 @@ def translate(folder, text):
     tokenizer, engine = load(folder)
     parts = re.split(r"(\s*\n\s*|(?<=[.!?])\s+)", text)
     indices = [i for i in range(0, len(parts), 2) if parts[i].strip()]
-    batches = [tokenizer.encode(parts[i], out_type=str) for i in indices]
+    if isinstance(tokenizer, BPETokenizer):
+        batches = [tokenizer.encode(parts[i]) for i in indices]
+    else:
+        batches = tokenizer.encode([parts[i] for i in indices], out_type=str)
     if any(len(tokens) > 500 for tokens in batches):
         raise OverflowError("sentence too long")
     results = engine.translate_batch(batches, beam_size=4, max_batch_size=8,
@@ -117,7 +148,9 @@ def main(args):
         return 73 if command == "install" else 66
     except OverflowError:
         return 75
-    except (ImportError, RuntimeError):
+    except ImportError:
+        return 78
+    except RuntimeError:
         return 70
     return 0
 

@@ -10,7 +10,9 @@ import tempfile
 
 HELPER = Path(__file__).resolve().parents[1] / "Resources" / "local_translate.py"
 PACKAGES = json.loads(HELPER.with_name("argos_catalogue.json").read_text())
-ENGLISH = "Good morning. The library is open today."
+ENGLISH = "The library is open today."
+# Use a native fixture where the reverse model's output is unreliable.
+SOURCE_FIXTURES = {"az": "Kitabxana bu gün açıqdır."}
 
 
 def run_helper(action, pair, directory, source=""):
@@ -33,6 +35,9 @@ def probe(pair, source):
         if (result.returncode or len(output) < 3 or not any(c.isalpha() for c in output)
                 or re.search(r"<unk>|\ufffd", output) or output.casefold() == source.casefold()):
             raise ValueError(f"translate {result.returncode}: {output!r} {result.stderr.strip()}")
+        if pair.endswith("_en") and not {"library", "open"} <= set(re.findall(r"[a-z]+", output.lower())):
+            if not ("library" in output.lower() and "opened" in output.lower()):
+                raise ValueError(f"unexpected English smoke output: {output!r}")
         return output
 
 
@@ -64,7 +69,8 @@ def main():
                 else:
                     passed[pair] = output
                     if pair.startswith("en_"):
-                        samples[pair.split("_")[1]] = output
+                        target = pair.split("_")[1]
+                        samples[target] = SOURCE_FIXTURES.get(target, output)
     print(f"{len(passed)}/{len(PACKAGES)} models passed; failures: {', '.join(failed) or 'none'}")
     return bool(failed)
 

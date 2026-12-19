@@ -1,6 +1,6 @@
 INSTALL_DIR ?= $(HOME)/Applications
 
-.PHONY: build test run install fixture smoke integration
+.PHONY: build test run install update fixture smoke integration
 
 build:
 	./scripts/build.sh release
@@ -18,6 +18,9 @@ install:
 	./scripts/build.sh release
 	mkdir -p "$(INSTALL_DIR)"
 	ditto dist/Relay.app "$(INSTALL_DIR)/Relay.app"
+
+update:
+	bash ./scripts/update.sh
 
 fixture:
 	./scripts/build-fixture.sh

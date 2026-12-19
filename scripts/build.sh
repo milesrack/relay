@@ -7,6 +7,7 @@ case "$config" in
   debug) bundle=.build/Relay.app ;;
   *) echo "Usage: $0 [release|debug]" >&2; exit 2 ;;
 esac
+bundle="${RELAY_OUTPUT_APP:-$bundle}"
 swift build -c "$config" --product Relay
 bin="$(swift build -c "$config" --show-bin-path)"
 mkdir -p "$(dirname "$bundle")" .build

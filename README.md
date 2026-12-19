@@ -29,6 +29,14 @@ uv pip install --python "$runtime/bin/python" --only-binary :all: -r Resources/r
 
 Once you’ve installed the runtime, restart Relay and languages will be available to download in **Settings → Languages**.
 
+## Updating
+
+To update an existing installation, quit Relay and run the following from the repository root before reopening the app.
+
+```sh
+git pull --ff-only && make update
+```
+
 ## Usage
 
 Grant Relay Accessibility access to read and replace text in other apps.
